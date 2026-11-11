@@ -12,6 +12,7 @@ Generated files:
     - commands/wf-orc/run.md
     - commands/wf-orc/full.md
     - commands/wf-orc/research.md
+    - commands/wf-orc/research-diagnose.md
     - GEMINI.md
 """
 
@@ -431,7 +432,7 @@ def main():
     output_dir.mkdir(parents=True, exist_ok=True)
 
     # Generate command files
-    commands = ["run", "full", "research"]
+    commands = ["run", "full", "research", "research-diagnose"]
     for cmd in commands:
         template_path = TEMPLATES_DIR / "commands" / f"{cmd}.md.tmpl"
         output_path = PROJECT_ROOT / "commands" / "wf-orc" / f"{cmd}.md"

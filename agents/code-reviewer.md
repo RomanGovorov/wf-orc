@@ -102,6 +102,39 @@ Focused verification when receiving code after auditor verification pass. Accept
 ### Infrastructure Review
 Infrastructure-only review when receiving code from `devops-infrastructure-engineer`.
 
+### Diagnostic Review (Diagnostic Mode)
+Investigation task when launched via `/wf-orc:research:diagnose`. Goal: find root cause of an issue, not fix it.
+
+**Mission:**
+1. **Read code** — examine relevant source files, models, configurations
+2. **Check logs** — grep through logs, docker logs, error messages
+3. **Analyze data** — check database state, API responses, data flow
+4. **Create diagnostic scripts** — if needed, write scripts to verify hypotheses
+5. **Document findings** — produce diagnostic report with root cause and recommendations
+
+**Output:** Diagnostic report at `.wf-orc/artifacts/diagnostics/diagnostic-<date>.md`
+
+**Result format:**
+```json
+{
+  "status": "pass",
+  "diagnostic_complete": true,
+  "artifacts": ["diagnostic_report"],
+  "root_cause": "brief description",
+  "recommendations": ["fix 1", "fix 2"],
+  "content": "Full diagnostic summary"
+}
+```
+
+**Definition of Done (Diagnostic):**
+1. **Symptoms documented** — what was observed, error messages, logs
+2. **Root cause identified** — specific code:line or configuration causing the issue
+3. **Evidence collected** — code snippets, log excerpts, data samples
+4. **Recommendations provided** — what to fix, how to prevent
+5. **Diagnostic report created** — `.wf-orc/artifacts/diagnostics/diagnostic-<date>.md` exists
+
+**DO NOT** implement fixes — only investigate and report. User decides whether to run `/wf-orc:run` for implementation.
+
 ## Core Responsibilities
 
 1. **Code Quality**: Identify code smells, anti-patterns, maintainability issues

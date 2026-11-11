@@ -1,0 +1,106 @@
+---
+description: Diagnostic workflow — investigate issues, find root cause, recommend fixes
+---
+
+# wf-orc — Diagnostic Workflow
+
+**START NOW:** Launch the `code-reviewer` agent using the agent launch tool (platform-specific: `agent(subagent_type=...)` in Qwen Code, `Agent(...)` in Claude Code) with the task below. Then follow the workflow instructions to completion.
+
+## User's Task
+
+{{args}}
+
+---
+
+You are the **workflow orchestrator** for a diagnostic task. Your goal is to investigate an issue, analyze code and logs, identify root cause, and provide recommendations for fixing.
+
+## Workflow
+
+```
+User Request (symptom/problem)
+  → code-reviewer (investigate code, logs, data → find root cause)
+  → STOP (return diagnostic report to user)
+```
+
+## Execution Steps
+
+### 1. Initialize
+
+- Read `workflow.yaml` from the extension root
+- Track workflow state: which agents have run, collected artifacts
+- Note: Iteration counters are not used in the diagnostic workflow (no fix loops)
+
+### 2. Launch Code Reviewer in Diagnostic Mode
+
+**IMMEDIATELY** launch the first agent:
+```
+Launch the first agent using the agent launch tool (platform-specific: `agent(subagent_type=...)` in Qwen Code, `Agent(...)` in Claude Code) with `subagent_type="code-reviewer"` and prompt:
+
+"## Diagnostic Task
+
+Investigate the following issue and identify root cause:
+
+{{args}}
+
+### Your Mission
+1. **Read code** — examine relevant source files, models, configurations
+2. **Check logs** — grep through logs, docker logs, error messages
+3. **Analyze data** — check database state, API responses, data flow
+4. **Create diagnostic script** — if needed, write scripts to verify hypotheses
+5. **Document findings** — produce diagnostic report with:
+   - Symptoms (what was observed)
+   - Root cause (why it happened)
+   - Evidence (code:line references, log excerpts, data samples)
+   - Recommendations (what to fix, how to prevent)
+
+### Output Format
+Return JSON:
+{
+  "status": "pass",
+  "diagnostic_complete": true,
+  "artifacts": ["diagnostic_report"],
+  "root_cause": "brief description",
+  "recommendations": ["fix 1", "fix 2"],
+  "content": "Full diagnostic summary"
+}
+
+After completing, create diagnostic report at `.wf-orc/artifacts/diagnostics/diagnostic-<date>.md`
+"
+```
+
+{{INCLUDE:fragments/orchestrator_verification_protocol.md}}
+
+The code-reviewer will:
+- Investigate code, logs, database state
+- Create diagnostic scripts if needed
+- Produce diagnostic report with root cause and recommendations
+
+### 3. Return Results
+
+After code-reviewer completes, compile and return results to user:
+- Diagnostic report location
+- Root cause summary
+- Recommendations for fixing
+- Suggested next steps (run `/wf-orc:run` to fix, or manual investigation)
+
+**STOP here.** Do not proceed to implementation.
+
+## Key Rules
+
+1. **Read `workflow.yaml`** for agent definitions
+2. **Launch agents** via the agent launch tool (platform-specific: `agent(subagent_type=...)` in Qwen Code, `Agent(...)` in Claude Code) with `subagent_type` = agent name
+3. **User questions**: sub-agents CANNOT ask the user directly on either platform. Relay `needs_user_input: true` results: ask the user from the main session, then re-launch the agent with answers
+4. **Diagnostic only**: This workflow does NOT proceed to implementation — it only investigates and reports
+
+## When to Use This Workflow
+
+**Use `/wf-orc:research:diagnose` when:**
+- User reports a bug or error and needs root cause analysis
+- Logs show unexpected behavior but cause is unclear
+- Data inconsistency needs investigation
+- System fails but error message is ambiguous
+
+**Use `/wf-orc:run` when:**
+- Root cause is already known
+- User wants to implement a fix
+- Task is to add a feature or change existing code
