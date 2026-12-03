@@ -123,15 +123,25 @@ done
 echo "  ✓ $cmd_count commands (commands/wf-orc/ → commands/, flattened + args transformed)"
 
 # Atomic swap: rename old installation to backup, move staging into place,
-# then remove backup. If the move fails, the old installation is still available.
-# The trap ensures STAGING_DIR is cleaned up if anything fails before this point.
+# then remove backup. If the final move fails, restore the backup (rollback)
+# so the previous installation is never stranded in .bak.$$.
+# The trap ensures STAGING_DIR is cleaned up if anything fails before this point;
+# it never touches BACKUP_DIR/PLUGIN_DIR, so rollback and trap cannot conflict.
 echo ""
 echo "All files staged successfully. Installing..."
 BACKUP_DIR="${PLUGIN_DIR}.bak.$$"
 if [[ -d "$PLUGIN_DIR" ]]; then
     mv "$PLUGIN_DIR" "$BACKUP_DIR"
 fi
-mv "$STAGING_DIR" "$PLUGIN_DIR"
+if ! mv "$STAGING_DIR" "$PLUGIN_DIR"; then
+    echo "Error: failed to install staged files; rolling back previous installation..." >&2
+    if [[ -d "$BACKUP_DIR" ]]; then
+        if ! mv "$BACKUP_DIR" "$PLUGIN_DIR"; then
+            echo "CRITICAL: rollback failed. Previous installation preserved at: $BACKUP_DIR" >&2
+        fi
+    fi
+    exit 1
+fi
 rm -rf "$BACKUP_DIR"
 trap - EXIT  # Clear the trap since staging dir is now the plugin dir
 
