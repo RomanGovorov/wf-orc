@@ -25,105 +25,85 @@ version: "0.6.6"
 #
 # CONDITION EVALUATION RULES (map agent result → transition condition):
 #
-# ┌─────────────────────────────┬──────────────────────────────┬────────────────────────────────────┐
-# │ Current Agent               │ Transition                   │ Condition = TRUE when              │
-# ├─────────────────────────────┼──────────────────────────────┼────────────────────────────────────┤
-# │ business-analyst            │ T_BA_EXIT → project-manager  │ task_type = "full" (REQUIRED in    │
-# │                             │                              │ every BA result — see protocol P2) │
-# │ business-analyst            │ T_BA_RESEARCH → arch-planner │ task_type = "research" (P2)        │
-# │                             │                              │ NOTE: needs_user_input=true →      │
-# │                             │                              │ apply P1 relay BEFORE routing      │
-# ├─────────────────────────────┼──────────────────────────────┼────────────────────────────────────┤
-# │ project-manager             │ T01 → architecture-planner   │ backlog_approved AND NOT           │
-# │                             │                              │ express_lane                        │
-# │ project-manager             │ T01_EXPRESS → code-implementer│ backlog_approved AND express_lane  │
-# │ project-manager             │ T70_REV → tech-docs-writer   │ documentation_needs_revision AND   │
-# │                             │                              │ documentation_iteration < 3         │
-# │ project-manager             │ T_PM_COMPLETE → _terminal    │ workflow_complete OR               │
-# │                             │                              │ documentation_iteration >= 3        │
-# │ project-manager             │ T_PM_FORCE_TERMINATE → _terminal │ NOT backlog_approved AND NOT    │
-# │                             │                              │ workflow_complete AND NOT           │
-# │                             │                              │ doc_needs_revision AND iter < 3     │
-# ├─────────────────────────────┼──────────────────────────────┼────────────────────────────────────┤
-# │ architecture-planner        │ T12a → security-auditor      │ architecture doc mentions security │
-# │                             │                              │ requirements AND not all audits    │
-# │                             │                              │ returned yet                       │
-# │ architecture-planner        │ T12b → ui-ux-accessibility-specialist │ architecture doc mentions UI needs │
-# │                             │                                       │ AND not all audits returned yet    │
-# │ architecture-planner        │ T12c → data-engineering-architect     │ architecture doc mentions data/    │
-# │                             │                                       │ pipeline needs AND not all audits  │
-# │                             │                                       │ returned yet                       │
-# │                             │ NOTE: T12a/b/c are parallel_start —  │
-# │                             │ launch ALL requested audits simul-   │
-# │                             │ taneously, not sequentially. Each    │
-# │                             │ returns via T23a/b/c to arch-planner │
-# │                             │ for aggregation.                     │
-# │ architecture-planner        │ T13 → code-implementer       │ all audits returned (or none       │
-# │                             │                              │ needed) AND NOT deployment_only    │
-# │ architecture-planner        │ T_AGG_TO_DEVOPS → devops-infrastructure-engineer │ deployment_only │
-# │                             │                              │ AND all_audits_complete            │
-# ├─────────────────────────────┼──────────────────────────────┼────────────────────────────────────┤
-# │ security-auditor (Phase 1)  │ T23a → architecture-planner  │ any Phase-1 completion result      │
-# │                             │                              │ (*_with_findings OR *_no_findings); │
-# │                             │                              │ blocked handled by P3 catch-all     │
-# │ ui-ux-accessibility-specialist (Phase 1)  │ T23b → architecture-planner  │ any Phase-1 completion result      │
-# │                             │                              │ (*_with_findings OR *_no_findings); │
-# │                             │                              │ blocked handled by P3 catch-all     │
-# │ data-engineering-architect (Phase 1)│ T23c → architecture-planner  │ always (any Phase 1      │
-# │                             │                              │ result, INCLUDING deployment_only) │
-# │                             │                              │ — collect audit                    │
-# ├─────────────────────────────┼──────────────────────────────┼────────────────────────────────────┤
-# │ security-auditor (Phase 2)  │ T_SEC_VERIFY → code-implementer     │ findings NOT resolved AND iter < 3 │
-# │                             │ T_SEC_PASS → code-reviewer   │ security_verification_pass OR iter >= 3 │
-# │ ui-ux-accessibility-specialist (Phase 2)  │ T_UI_VERIFY → code-implementer      │ findings NOT resolved AND iter < 3 │
-# │                             │ T_UI_PASS → code-reviewer    │ ui_verification_pass OR iter >= 3  │
-# │ data-engineering-architect (Phase 2)│ T_DATA_VERIFY → code-implementer    │ findings NOT resolved AND iter < 3 │
-# │                             │ T_DATA_PASS → code-reviewer  │ data_verification_pass OR iter >= 3 │
-# ├─────────────────────────────┼──────────────────────────────┼────────────────────────────────────┤
-# │ code-implementer            │ T34 → code-reviewer          │ no fix flags present (initial impl │
-# │                             │                              │ or fixing_review)                  │
-# │                             │ T_CODE_TO_SEC → security-auditor  │ security_fixes_complete     │
-# │                             │ T_CODE_TO_UI → ui-ux-accessibility-specialist    │ ui_fixes_complete           │
-# │                             │ T_CODE_TO_DATA → data-engineering-architect    │ data_fixes_complete         │
-# │                             │ T_CODE_TO_TEST → code-reviewer    │ test_fixes_complete         │
-# │                             │ T_CODE_TO_PERF → code-reviewer    │ perf_fixes_complete         │
-# ├─────────────────────────────┼──────────────────────────────┼────────────────────────────────────┤
-# │ code-reviewer               │ T43 → code-implementer       │ issues_found AND iter < 3   │
-# │                             │ T43_TEST → code-implementer  │ test_fix_review AND         │
-# │                             │                              │ test_fix_review_iteration < 3      │
-# │                             │ T43_PERF → code-implementer  │ perf_fix_review AND         │
-# │                             │                              │ perf_fix_review_iteration < 3      │
-# │                             │ T45a → comprehensive-test-engineer         │ (code_review_pass OR iter >= 3) │
-# │                             │                              │ AND NOT express_lane         │
-# │                             │ T45b → performance-analyst   │ (code_review_pass OR iter >= 3) │
-# │                             │                              │ AND NOT express_lane         │
-# │                             │ T_EXPRESS_TEST → test-engineer│ (code_review_pass OR iter >= 3) │
-# │                             │                              │ AND express_lane             │
-# │                             │ T_DEVOPS_REVIEW_PASS         │ infrastructure_review_pass  │
-# │                             │ → devops-infrastructure-engineer            │                                  │
-# │                             │ T_DEVOPS_REVIEW_FAIL         │ NOT infrastructure_review_pass     │
-# │                             │ → devops-infrastructure-engineer            │ AND iter < 3                     │
-# │                             │ T_DEVOPS_REVIEW_FORCE_PASS   │ NOT infrastructure_review_pass     │
-# │                             │ → devops-infrastructure-engineer            │ AND iter >= 3                    │
-# ├─────────────────────────────┼──────────────────────────────┼────────────────────────────────────┤
-# │ comprehensive-test-engineer │ T51_3 → code-implementer     │ bugs_found AND iter < 3     │
-# │                             │ T51_6 → devops-infrastructure-engineer │ (tests_pass OR iter >= 3)  │
-# │                             │                              │ AND NOT express_lane         │
-# │                             │ T_EXPRESS_DONE → project-manager │ (tests_pass OR iter >= 3)    │
-# │                             │                              │ AND express_lane             │
-# │ performance-analyst         │ T52_3 → code-implementer     │ bottlenecks_found AND iter < 3     │
-# │                             │ T52_6 → devops-infrastructure-engineer │ performance_pass OR iter >= 3 │
-# ├─────────────────────────────┼──────────────────────────────┼────────────────────────────────────┤
-# │ devops-infrastructure-engineer       │ T67 → tech-docs-writer       │ NOT infrastructure_code_needs_review │
-# │                             │                              │ OR infrastructure_review_iteration >= 3    │
-# │                             │ T_DEVOPS_REVIEW → code-reviewer   │ infrastructure_code_needs_review AND    │
-# │                             │                              │ infrastructure_review_iteration < 3              │
-# ├─────────────────────────────┼──────────────────────────────┼────────────────────────────────────┤
-# │ tech-docs-writer            │ T70 → project-manager        │ documentation_complete      │
-# │                             │                              │ OR documentation_iteration >= 3    │
-# │                             │ T70_RETRY → tech-docs-writer │ NOT documentation_complete  │
-# │                             │                              │ AND documentation_iteration < 3    │
-# └─────────────────────────────┴──────────────────────────────┴────────────────────────────────────┘
+# CONDITION EVALUATION MAP (exact mirror of transitions[].condition — smoke-enforced):
+# One line per transition: # <ID> | <from> → <to> | <condition VERBATIM>.
+# The condition text below is a byte-exact copy of the YAML condition (whitespace
+# normalized only). Any YAML condition change MUST update its mirror line — the
+# smoke header-sync check compares both directions (TSK-016).
+# T_BA_EXIT | business-analyst → project-manager | task_type = "full"
+# T_BA_RESEARCH | business-analyst → architecture-planner | task_type = "research"
+# T01 | project-manager → architecture-planner | backlog_approved AND NOT express_lane
+# T01_EXPRESS | project-manager → code-implementer | backlog_approved AND express_lane
+# T12a | architecture-planner → security-auditor | security_requirements_exist AND NOT all_audits_complete
+# T12b | architecture-planner → ui-ux-accessibility-specialist | ui_needed AND NOT all_audits_complete
+# T12c | architecture-planner → data-engineering-architect | data_design_needed AND NOT all_audits_complete
+# T23a | security-auditor → architecture-planner | security_audit_complete_with_findings OR security_audit_complete_no_findings
+# T23b | ui-ux-accessibility-specialist → architecture-planner | ui_audit_complete_with_findings OR ui_audit_complete_no_findings
+# T23c | data-engineering-architect → architecture-planner | data_audit_complete_with_findings OR data_audit_complete_no_findings OR deployment_only
+# T13 | architecture-planner → code-implementer | (no_specialized_audits_needed OR all_audits_complete) AND NOT deployment_only
+# T_AGG_TO_DEVOPS | architecture-planner → devops-infrastructure-engineer | deployment_only AND all_audits_complete
+# T34 | code-implementer → code-reviewer | no_fix_flags_present
+# T43 | code-reviewer → code-implementer | issues_found AND NOT test_fix_review AND NOT perf_fix_review AND code_review_iteration < 3
+# T43_TEST | code-reviewer → code-implementer | test_fix_review AND test_fix_review_iteration < 3
+# T43_PERF | code-reviewer → code-implementer | perf_fix_review AND perf_fix_review_iteration < 3
+# T45a | code-reviewer → comprehensive-test-engineer | (code_review_pass OR code_review_iteration >= 3 OR test_fix_review_iteration >= 3 OR perf_fix_review_iteration >= 3) AND NOT express_lane
+# T45b | code-reviewer → performance-analyst | (code_review_pass OR code_review_iteration >= 3 OR test_fix_review_iteration >= 3 OR perf_fix_review_iteration >= 3) AND NOT express_lane
+# T_EXPRESS_TEST | code-reviewer → comprehensive-test-engineer | (code_review_pass OR code_review_iteration >= 3 OR test_fix_review_iteration >= 3 OR perf_fix_review_iteration >= 3) AND express_lane
+# T_EXPRESS_DONE | comprehensive-test-engineer → project-manager | (tests_pass OR test_iteration >= 3 OR NOT bugs_found) AND express_lane
+# T51_3 | comprehensive-test-engineer → code-implementer | bugs_found AND test_iteration < 3
+# T51_6 | comprehensive-test-engineer → devops-infrastructure-engineer | (tests_pass OR test_iteration >= 3 OR NOT bugs_found) AND NOT express_lane
+# T52_3 | performance-analyst → code-implementer | bottlenecks_found AND performance_iteration < 3
+# T52_6 | performance-analyst → devops-infrastructure-engineer | performance_pass OR performance_iteration >= 3 OR NOT bottlenecks_found
+# T67 | devops-infrastructure-engineer → tech-docs-writer | NOT infrastructure_code_needs_review OR infrastructure_review_iteration >= 3
+# T70 | tech-docs-writer → project-manager | documentation_complete OR documentation_iteration >= 3
+# T70_RETRY | tech-docs-writer → tech-docs-writer | NOT documentation_complete AND documentation_iteration < 3
+# T70_REV | project-manager → tech-docs-writer | documentation_needs_revision AND documentation_iteration < 3
+# T_PM_COMPLETE | project-manager → _terminal | workflow_complete OR documentation_iteration >= 3
+# T_PM_FORCE_TERMINATE | project-manager → _terminal | NOT backlog_approved AND NOT workflow_complete AND NOT documentation_needs_revision AND documentation_iteration < 3
+# T_CODE_TO_SEC | code-implementer → security-auditor | security_fixes_complete
+# T_CODE_TO_UI | code-implementer → ui-ux-accessibility-specialist | ui_fixes_complete
+# T_CODE_TO_DATA | code-implementer → data-engineering-architect | data_fixes_complete
+# T_SEC_VERIFY | security-auditor → code-implementer | security_findings_not_resolved AND security_verification_iteration < 3
+# T_SEC_PASS | security-auditor → code-reviewer | security_verification_pass OR security_verification_iteration >= 3 OR NOT security_findings_not_resolved
+# T_UI_VERIFY | ui-ux-accessibility-specialist → code-implementer | ui_findings_not_resolved AND ui_verification_iteration < 3
+# T_UI_PASS | ui-ux-accessibility-specialist → code-reviewer | ui_verification_pass OR ui_verification_iteration >= 3 OR NOT ui_findings_not_resolved
+# T_DATA_VERIFY | data-engineering-architect → code-implementer | data_findings_not_resolved AND data_verification_iteration < 3
+# T_DATA_PASS | data-engineering-architect → code-reviewer | data_verification_pass OR data_verification_iteration >= 3 OR NOT data_findings_not_resolved
+# T_CODE_TO_TEST | code-implementer → code-reviewer | test_fixes_complete
+# T_CODE_TO_PERF | code-implementer → code-reviewer | perf_fixes_complete
+# T_DEVOPS_REVIEW | devops-infrastructure-engineer → code-reviewer | infrastructure_code_needs_review AND infrastructure_review_iteration < 3
+# T_DEVOPS_REVIEW_FAIL | code-reviewer → devops-infrastructure-engineer | NOT infrastructure_review_pass AND infrastructure_review_iteration < 3
+# T_DEVOPS_REVIEW_PASS | code-reviewer → devops-infrastructure-engineer | infrastructure_review_pass
+# T_DEVOPS_REVIEW_FORCE_PASS | code-reviewer → devops-infrastructure-engineer | NOT infrastructure_review_pass AND infrastructure_review_iteration >= 3
+#
+# PER-AGENT NOTES (context for the map above — not conditions):
+# - business-analyst: task_type is REQUIRED in every result (protocol P2).
+#   needs_user_input=true → apply the P1 user-input relay BEFORE routing.
+#   Missing task_type → P2 fallback (infer from the invoking command), never dead-end.
+# - project-manager: phase comes from the INCOMING transition (entry → backlog routing,
+#   incoming T70 → doc-review routing). Terminal transitions always beat routing.
+#   See the PM CONTEXT + PRIORITY note above T01 and the TRANSITION PRIORITY KEY RULE.
+# - architecture-planner: T12a/b/c are parallel_start — launch ALL requested audits
+#   simultaneously, not sequentially. Each returns via T23a/b/c to architecture-planner
+#   for aggregation (single aggregation point). T13 vs T_AGG_TO_DEVOPS is decided by
+#   deployment_only (authority: the data agent's ORIGINAL Phase-1 result).
+#   Flagless/blocked×2 AP results → CATCH-ALL rule above T34 (derived audit state).
+# - Phase-1 auditors (security/ui-ux/data): T23a/b fire on any Phase-1 completion result
+#   (*_with_findings OR *_no_findings); blocked handled by the P3 catch-all.
+#   T23c fires for ANY Phase-1 result INCLUDING deployment_only — collect, then aggregate.
+# - Phase-2 auditors: T_*_VERIFY (loop) vs T_*_PASS (forward). PASS carries an
+#   `OR NOT <domain>_findings_not_resolved` clause so flagless results never dead-end;
+#   on a both-flags violation VERIFY wins at iter<3 (TRANSITION PRIORITY KEY RULE).
+# - code-implementer: state comes from the incoming transition; at most one fix flag per
+#   result. Multiple flags (violation) → T_CODE_TO_SEC > UI > DATA > TEST > PERF > T34.
+# - code-reviewer: TWO contexts (application / infrastructure) — scope by incoming
+#   transition BEFORE evaluating; never cross-evaluate. Flagless → code_review_pass fallback.
+# - comprehensive-test-engineer / performance-analyst: parallel_join at T51_6/T52_6 —
+#   devops starts only after BOTH branches complete. Express lane uses T_EXPRESS_DONE.
+# - devops-infrastructure-engineer: T67 is deliberately broad (fires without
+#   deployment_complete) so external deployment failures never dead-end.
+# - tech-docs-writer: T70_RETRY is the flagless fallback (counter increments; at iter>=3
+#   T70 forces forward).
 #
 # KEY RULES:
 # - Phase 1 vs Phase 2: Phase 1 audits (T12a/b/c → T23a/b/c) happen BEFORE implementation.
@@ -142,6 +122,41 @@ version: "0.6.6"
 #   Phase 1 audits have returned (collect every T23a/b/c result first, then aggregate once).
 # - Counter resets: counters reset when the workflow advances past the loop they guard —
 #   see `counter_reset_rules` at the bottom of this file (RST_APP_REVIEW_ON_T45).
+#
+# TRANSITION PRIORITY (M3, ADR-005 — applies ONLY to contract-violating multi-match):
+# A contract-conformant result fires EXACTLY ONE transition (or the documented parallel
+# set). When a violation makes several transitions match, resolve in this order:
+#   1. CONTEXT SCOPING FIRST — the incoming transition decides the evaluation set:
+#      code-reviewer application (T34/T_CODE_TO_*/T_*_PASS) → T43*/T45a/T45b/T_EXPRESS_TEST only;
+#      code-reviewer infrastructure (T_DEVOPS_REVIEW) → T_DEVOPS_REVIEW_* only;
+#      auditors Phase 1 (incoming T12a/b/c) → T23a/b/c; Phase 2 (incoming T_CODE_TO_SEC/UI/DATA)
+#      → T_*_VERIFY/T_*_PASS; PM entry launch → backlog routing, incoming T70 → doc-review routing.
+#   2. TERMINAL beats routing (T_PM_COMPLETE / T_PM_FORCE_TERMINATE — see the T_PM_COMPLETE note).
+#   3. LOOP beats FORWARD at iter<3 (fix-first — same principle as the code-reviewer
+#      CONTRACT VIOLATION PRIORITY above T43). At iter>=3 the forced-forward transition wins.
+#   4. parallel_start sets fire TOGETHER — priority NEVER splits T45a+T45b or the requested
+#      T12a/b/c subset.
+#   5. Every priority application MUST be logged as a contract violation.
+# Decisive winners (each documented next to BOTH affected transitions):
+#   T_SEC_VERIFY > T_SEC_PASS, T_UI_VERIFY > T_UI_PASS, T_DATA_VERIFY > T_DATA_PASS (iter<3)
+#   T51_3 > T51_6 and T51_3 > T_EXPRESS_DONE (express bug-fix loop stays inside express route)
+#   T52_3 > T52_6
+#   T12a/b/c > T13 (audits-first when requested-and-not-returned; after aggregation the
+#     NOT all_audits_complete guard disables T12*)
+#   T43_TEST > T43_PERF > T43 > T45a/T45b (code-reviewer, existing rule)
+#   T_CODE_TO_SEC > T_CODE_TO_UI > T_CODE_TO_DATA > T_CODE_TO_TEST > T_CODE_TO_PERF > T34
+#     (code-implementer, existing rule)
+#   PM T01/T01_EXPRESS vs T70_REV — CONTEXT-DEPENDENT (mirrors code-reviewer scoping):
+#     entry launch (no incoming transition) → backlog phase → T01/T01_EXPRESS win;
+#     incoming T70 → doc-review phase → T70_REV wins;
+#     incoming T_EXPRESS_DONE → express final → PM should emit workflow_complete (terminal).
+#
+# CATCH-ALL COVERAGE (M2, ADR-004): every agent has a documented no-match exit — see the
+# BLOCKED-RESULT PROTOCOL CATCH-ALL enumeration above T34. Phase-2 auditors fire
+# T_*_PASS on flagless results via their `OR NOT <domain>_findings_not_resolved` clauses;
+# architecture-planner is covered by an orchestrator RULE keyed on derived audit state
+# (audits pending → hold + aggregate; deployment_only → force T_AGG_TO_DEVOPS; else force T13).
+# No new transition IDs — the count stays 45.
 
 # ═══════════════════════════════════════════════════════════════════════════════
 # ORCHESTRATOR-LEVEL PROTOCOLS (pre-route handling — these are NOT transitions)
@@ -196,6 +211,15 @@ version: "0.6.6"
 #   No transition consumes this flag; it signals completion of the research path.
 # - `source` (code-reviewer): indicates which agent sent the result (used in verification_pass_only
 #   context to track which auditor's Phase 2 pass was accepted). Informational only.
+# - `deployment_complete` (devops-infrastructure-engineer): signals the deployment step finished.
+#   NOT consumed by routing — T67 is deliberately broad (`NOT infrastructure_code_needs_review
+#   OR infrastructure_review_iteration >= 3`) so a failed external deployment without code-review
+#   need still advances. Informational only.
+# - `diagnostic_complete` (code-reviewer): terminal flag for the research-diagnose command —
+#   the orchestrator ends the diagnostic workflow and reports the root-cause findings.
+#   No transition consumes this flag. Informational only.
+# Machine-readable registry: `flag_registry` (derived / workflow_state / informational) —
+# the single source of truth for non-echo flags, validated by the smoke flag-contract linter.
 
 agents:
 - id: business-analyst
@@ -339,10 +363,25 @@ transitions:
   type: serial
   process: research_workflow
 # T01: PM → architecture-planner. If PM returns backlog_approved=false (contract
-# violation — PM should always approve before transitioning), no transition fires.
+# violation — PM should always approve before transitioning), no ROUTING transition
+# fires; the flag-less result lands in T_PM_FORCE_TERMINATE (see below).
 # The orchestrator should surface this as a protocol error and either retry PM
 # or force-terminate. Not modeled as a transition because PM's contract guarantees
 # backlog_approved=true on every non-PM-complete result.
+#
+# PM CONTEXT + PRIORITY (M3, contract-violating multi-match only):
+# T01/T01_EXPRESS > T70_REV at ENTRY launch; T70_REV > T01/T01_EXPRESS on incoming T70.
+# The orchestrator determines PM's phase from the INCOMING transition (mirrors the
+# code-reviewer app/infra scoping above T45a):
+#   - Entry launch (workflow start, no incoming transition) → BACKLOG phase:
+#     T01/T01_EXPRESS win over T70_REV. Rationale: routing to tech-docs-writer before
+#     architecture exists is worse than re-approving a backlog.
+#   - Incoming T70 (documentation review) → DOC-REVIEW phase: T70_REV wins over
+#     T01/T01_EXPRESS. A stale backlog_approved echo must not restart the pipeline.
+#   - Incoming T_EXPRESS_DONE (express final) → PM should emit workflow_complete
+#     (terminal preference, T_PM_COMPLETE stays highest).
+# T_PM_COMPLETE / T_PM_FORCE_TERMINATE (terminal) always beat routing transitions.
+# Log the violation. See header TRANSITION PRIORITY rule.
 - id: T01
   from: project-manager
   to: architecture-planner
@@ -358,6 +397,8 @@ transitions:
 # Express Lane full route: PM → code-implementer → code-reviewer → comprehensive-test-engineer → PM.
 # After code-reviewer in express mode: orchestrator fires T_EXPRESS_TEST (not T45a/b).
 # After comprehensive-test-engineer in express mode: orchestrator fires T_EXPRESS_DONE (not T51_6).
+# PRIORITY (M3): T01/T01_EXPRESS > T70_REV at entry launch; T70_REV > T01/T01_EXPRESS on
+# incoming T70 (doc-review phase) — see the PM CONTEXT + PRIORITY note above T01.
 - id: T01_EXPRESS
   from: project-manager
   to: code-implementer
@@ -373,6 +414,13 @@ transitions:
     and tech-docs-writer. The orchestrator tracks express_lane=true in workflow state and
     uses T_EXPRESS_TEST / T_EXPRESS_DONE instead of standard transitions after code-reviewer
     and comprehensive-test-engineer respectively.
+# T12a/b/c PRIORITY (M3, contract-violating multi-match only): T12a/b/c > T13.
+# If architecture-planner returns no_specialized_audits_needed=true AND any audit-needed
+# flag (security_requirements_exist / ui_needed / data_design_needed) while NOT
+# all_audits_complete, the requested-audit subset wins (audits-first): launch the
+# requested T12a/b/c subset TOGETHER — it is a parallel set, priority never splits it.
+# After aggregation all_audits_complete=true disables T12* via their NOT guard, so T13
+# fires alone. Log the violation. See header TRANSITION PRIORITY rule.
 - id: T12a
   from: architecture-planner
   to: security-auditor
@@ -385,6 +433,7 @@ transitions:
   - data_flow_diagram
   type: conditional
   process: main_workflow
+# PRIORITY (M3): T12a/b/c > T13 (audits-first, parallel set stays together) — see the T12a note.
 - id: T12b
   from: architecture-planner
   to: ui-ux-accessibility-specialist
@@ -397,6 +446,7 @@ transitions:
   - data_flow_diagram
   type: conditional
   process: main_workflow
+# PRIORITY (M3): T12a/b/c > T13 (audits-first, parallel set stays together) — see the T12a note.
 - id: T12c
   from: architecture-planner
   to: data-engineering-architect
@@ -462,6 +512,21 @@ transitions:
 # 1. NOT fire T13 (skip code-implementer)
 # 2. Fire T_AGG_TO_DEVOPS → devops-infrastructure-engineer
 # 3. Continue from devops → T67 → tech-docs-writer → T70 → project-manager
+#
+# PRIORITY (M3): T12a/b/c > T13 — audits-first when an audit-needed flag coexists with
+# no_specialized_audits_needed and NOT all_audits_complete (see the T12a note above).
+#
+# CATCH-ALL NOTE (M2, ADR-004): architecture-planner routing depends on DERIVED workflow
+# state (requested-vs-returned Phase 1 audits, deployment_only authority from the data
+# agent's ORIGINAL Phase-1 result) that a pure result-flag condition cannot express.
+# `all_audits_complete` is derived (see flag_registry.derived / derived_conditions fragment);
+# in normal operation derivation already routes AP correctly. For a flagless / blocked×2 /
+# MAX_TURNS result where the echo is missing, the orchestrator applies the BLOCKED-RESULT
+# PROTOCOL CATCH-ALL rule (above T34): audits pending → hold + aggregate (never force-forward
+# mid-collection); all requested audits returned + deployment_only=true → force
+# T_AGG_TO_DEVOPS; otherwise → force T13 with the available architecture artifacts.
+# No new transition IDs — T13/T_AGG_TO_DEVOPS artifact lists are reused so downstream
+# handoffs stay complete on violation paths. Log a contract-violation incident.
 - id: T13
   from: architecture-planner
   to: code-implementer
@@ -563,10 +628,27 @@ transitions:
 #    are flag-gated and the blocked result carries no routing flag), the orchestrator
 #    forces the agent's normal forward transition with the blocked content attached:
 #    - Phase-1 auditors (security/ui-ux/data) → T23a/b/c (aggregation continues)
+#    - Phase-2 auditors (security/ui-ux/data, incoming T_CODE_TO_SEC/UI/DATA) →
+#      T_SEC_PASS / T_UI_PASS / T_DATA_PASS (code-reviewer). Since M2/ADR-004 these
+#      conditions carry `OR NOT <domain>_findings_not_resolved`, so a flagless Phase-2
+#      result fires PASS at ANY iteration — the DSL itself no longer dead-ends here.
+#      Log the contract violation and forward the available audit artifacts.
 #    - comprehensive-test-engineer (iteration < 3) → T51_6 (devops)
 #    - performance-analyst (iteration < 3) → T52_6 (devops)
 #    - devops-infrastructure-engineer → T67 (tech-docs-writer)
+#    - architecture-planner (flagless / blocked×2 / MAX_TURNS — M2/ADR-004):
+#      * audits requested and NOT all returned → NOT a force-forward case: hold the result,
+#        collect remaining T23a/b/c results, then re-launch AP for aggregation (KEY RULE
+#        "Phase 1 aggregation"). The workflow waits; it never dead-ends.
+#      * all requested audits returned (or none requested), deployment_only=true known from
+#        the data agent's original Phase-1 result → force T_AGG_TO_DEVOPS
+#      * otherwise → force T13 (implementation proceeds with available architecture artifacts)
+#      Log a contract-violation incident; forward blocked content + available artifacts.
 #    Log this as a forced-forward incident with the blocked content preserved.
+#    Every one of the 12 agents has a documented no-match exit (see also: code-reviewer
+#    flagless→code_review_pass fallback, PM T_PM_FORCE_TERMINATE, TDW T70_RETRY,
+#    code-implementer derived no_fix_flags_present→T34, BA protocol P2 task_type inference).
+#    The workflow never deadlocks.
 # If a result carries both blocked and needs_user_input, apply protocol P1 first.
 - id: T34
   from: code-implementer
@@ -715,6 +797,9 @@ transitions:
 # T_EXPRESS_DONE: Express Lane — comprehensive-test-engineer → project-manager (skips devops, tech-docs).
 # Only fired by the orchestrator when express_lane=true in workflow state.
 # In standard workflow, comprehensive-test-engineer uses T51_6 → devops-infrastructure-engineer.
+# PRIORITY (M3): T51_3 > T_EXPRESS_DONE — on a both-flags violation (bugs_found +
+# tests_pass) at test_iteration<3 the express bug-fix loop wins and stays inside the
+# express route; T_EXPRESS_DONE fires alone on conforming pass/flagless results.
 - id: T_EXPRESS_DONE
   from: comprehensive-test-engineer
   to: project-manager
@@ -729,6 +814,13 @@ transitions:
     Express Lane only. Skips devops-infrastructure-engineer and tech-docs-writer.
     PM completes the workflow directly after reviewing test results.
     The orchestrator fires this instead of T51_6 when express_lane=true.
+# PRIORITY (M3, contract-violating multi-match only): T51_3 > T51_6 and
+# T51_3 > T_EXPRESS_DONE. The CTE contract guarantees XOR (bugs_found vs tests_pass).
+# If BOTH are true at test_iteration<3, the bug-fix loop wins (fix-first) — in express
+# lane the loop stays INSIDE the express route (T51_3 → code-implementer → code-reviewer
+# → T_EXPRESS_TEST), it does not fall back to the standard T51_6 devops handoff.
+# At iter>=3 T51_3 is disabled by its counter guard and the forward transition wins.
+# Log the violation. See header TRANSITION PRIORITY rule.
 - id: T51_3
   from: comprehensive-test-engineer
   to: code-implementer
@@ -742,6 +834,8 @@ transitions:
 # T51_6: broadened to handle contract violations — if CTE returns neither bugs_found
 # nor tests_pass (partial execution, env issues without blocked), the old condition
 # would dead-end when test_iteration < 3. `NOT bugs_found` catches this case.
+# PRIORITY (M3): T51_3 > T51_6 — on a both-flags violation at iter<3 the bug-fix loop
+# wins (see the T51_3 note above); T51_6 fires alone on conforming pass/flagless results.
 - id: T51_6
   from: comprehensive-test-engineer
   to: devops-infrastructure-engineer
@@ -752,6 +846,11 @@ transitions:
   - tested_application
   type: parallel_join
   process: main_workflow
+# PRIORITY (M3, contract-violating multi-match only): T52_3 > T52_6. The
+# performance-analyst contract guarantees XOR (bottlenecks_found vs performance_pass).
+# If BOTH are true at performance_iteration<3, the optimization loop wins (fix-first);
+# at iter>=3 T52_3 is disabled by its counter guard and T52_6 forces forward.
+# Log the violation. See header TRANSITION PRIORITY rule.
 - id: T52_3
   from: performance-analyst
   to: code-implementer
@@ -765,6 +864,8 @@ transitions:
 # T52_6: broadened to handle contract violations — if perf-analyst returns neither
 # bottlenecks_found nor performance_pass, the old condition would dead-end when
 # performance_iteration < 3. `NOT bottlenecks_found` catches this case.
+# PRIORITY (M3): T52_3 > T52_6 — on a both-flags violation at iter<3 the optimization
+# loop wins (see the T52_3 note above); T52_6 fires alone on conforming pass/flagless results.
 - id: T52_6
   from: performance-analyst
   to: devops-infrastructure-engineer
@@ -823,6 +924,12 @@ transitions:
     Fallback: re-launch tech-docs-writer if documentation_complete is not set.
     documentation_iteration increments on each re-launch. At iter>=3, T70 fires
     (forced pass). Mitigates deadlock from contract violation.
+# PM CONTEXT + PRIORITY (M3): T70_REV > T01/T01_EXPRESS when the INCOMING transition is
+# T70 (doc-review phase); T01/T01_EXPRESS > T70_REV at entry launch (backlog phase).
+# Terminal transitions (T_PM_COMPLETE / T_PM_FORCE_TERMINATE) always beat this routing
+# loop. On a both-flags violation (backlog_approved + documentation_needs_revision) the
+# orchestrator picks the winner by incoming transition and logs the contract violation.
+# See the PM CONTEXT + PRIORITY note above T01 and the header TRANSITION PRIORITY rule.
 - id: T70_REV
   from: project-manager
   to: tech-docs-writer
@@ -898,6 +1005,12 @@ transitions:
   type: loop
   process: data_engineering_bug_fixes
   state: fixing_data
+# PRIORITY (M3, contract-violating multi-match only): T_SEC_VERIFY > T_SEC_PASS.
+# The security-auditor Phase-2 contract guarantees XOR (findings_not_resolved vs
+# verification_pass). If BOTH are true at iter<3, the loop wins (fix-first — same
+# principle as the code-reviewer CONTRACT VIOLATION PRIORITY above T43). At iter>=3
+# T_SEC_VERIFY is disabled by its counter guard and T_SEC_PASS forces forward.
+# Log the violation. See header TRANSITION PRIORITY rule.
 - id: T_SEC_VERIFY
   from: security-auditor
   to: code-implementer
@@ -911,10 +1024,18 @@ transitions:
   process: security_bug_fixes
   phase: verification
   state: fixing_security
+# T_SEC_PASS: broadened to handle contract violations (M2, ADR-004) — if the
+# security-auditor returns neither security_findings_not_resolved nor
+# security_verification_pass (flagless / partial execution / blocked×2), the old
+# condition would dead-end when security_verification_iteration < 3.
+# `OR NOT security_findings_not_resolved` catches this case (T51_6/T52_6 pattern):
+# flagless results route forward to code-reviewer with a logged contract violation.
+# Conforming (XOR) results still fire exactly one transition; the both-flags overlap
+# is resolved by PRIORITY (M3): T_SEC_VERIFY > T_SEC_PASS at iter<3 (see note above).
 - id: T_SEC_PASS
   from: security-auditor
   to: code-reviewer
-  condition: security_verification_pass OR security_verification_iteration >= 3
+  condition: security_verification_pass OR security_verification_iteration >= 3 OR NOT security_findings_not_resolved
   artifacts:
   - source_code
   - unit_tests
@@ -926,6 +1047,11 @@ transitions:
   type: serial
   process: main_workflow
   phase: verification
+# PRIORITY (M3, contract-violating multi-match only): T_UI_VERIFY > T_UI_PASS.
+# The ui-ux-accessibility-specialist Phase-2 contract guarantees XOR. If BOTH flags
+# are true at iter<3, the loop wins (fix-first); at iter>=3 T_UI_VERIFY is disabled
+# by its counter guard and T_UI_PASS forces forward. Log the violation.
+# See header TRANSITION PRIORITY rule.
 - id: T_UI_VERIFY
   from: ui-ux-accessibility-specialist
   to: code-implementer
@@ -939,10 +1065,18 @@ transitions:
   process: ui_ux_bug_fixes
   phase: verification
   state: fixing_ui
+# T_UI_PASS: broadened to handle contract violations (M2, ADR-004) — if the
+# ui-ux-accessibility-specialist returns neither ui_findings_not_resolved nor
+# ui_verification_pass (flagless / partial execution / blocked×2), the old condition
+# would dead-end when ui_verification_iteration < 3. `OR NOT ui_findings_not_resolved`
+# catches this case (T51_6/T52_6 pattern): flagless results route forward to
+# code-reviewer with a logged contract violation. Conforming (XOR) results still fire
+# exactly one transition; the both-flags overlap is resolved by PRIORITY (M3):
+# T_UI_VERIFY > T_UI_PASS at iter<3 (see note above).
 - id: T_UI_PASS
   from: ui-ux-accessibility-specialist
   to: code-reviewer
-  condition: ui_verification_pass OR ui_verification_iteration >= 3
+  condition: ui_verification_pass OR ui_verification_iteration >= 3 OR NOT ui_findings_not_resolved
   artifacts:
   - source_code
   - unit_tests
@@ -954,6 +1088,11 @@ transitions:
   type: serial
   process: main_workflow
   phase: verification
+# PRIORITY (M3, contract-violating multi-match only): T_DATA_VERIFY > T_DATA_PASS.
+# The data-engineering-architect Phase-2 contract guarantees XOR. If BOTH flags are
+# true at iter<3, the loop wins (fix-first); at iter>=3 T_DATA_VERIFY is disabled by
+# its counter guard and T_DATA_PASS forces forward. Log the violation.
+# See header TRANSITION PRIORITY rule.
 - id: T_DATA_VERIFY
   from: data-engineering-architect
   to: code-implementer
@@ -968,10 +1107,18 @@ transitions:
   process: data_engineering_bug_fixes
   phase: verification
   state: fixing_data
+# T_DATA_PASS: broadened to handle contract violations (M2, ADR-004) — if the
+# data-engineering-architect returns neither data_findings_not_resolved nor
+# data_verification_pass (flagless / partial execution / blocked×2), the old condition
+# would dead-end when data_verification_iteration < 3. `OR NOT data_findings_not_resolved`
+# catches this case (T51_6/T52_6 pattern): flagless results route forward to
+# code-reviewer with a logged contract violation. Conforming (XOR) results still fire
+# exactly one transition; the both-flags overlap is resolved by PRIORITY (M3):
+# T_DATA_VERIFY > T_DATA_PASS at iter<3 (see note above).
 - id: T_DATA_PASS
   from: data-engineering-architect
   to: code-reviewer
-  condition: data_verification_pass OR data_verification_iteration >= 3
+  condition: data_verification_pass OR data_verification_iteration >= 3 OR NOT data_findings_not_resolved
   artifacts:
   - source_code
   - unit_tests
@@ -1547,6 +1694,62 @@ file_conventions:
     - **CANCELLED** — cancelled
 
     '
+# ═══════════════════════════════════════════════════════════════════════════════
+# FLAG REGISTRY (machine-readable flag vocabulary — ADR-006, TSK-012)
+# ═══════════════════════════════════════════════════════════════════════════════
+# Single source of truth for flags that are NOT plain result-flag echoes:
+#   derived        — computed by the orchestrator from workflow state, merged into
+#                    condition evaluation alongside the agent's result flags
+#   workflow_state — emitted once by an agent, persists for the rest of the workflow,
+#                    merged into the evaluation of the listed agents' transitions
+#   informational  — carried in results for logging/context only; NO transition
+#                    condition consumes them (see the INFORMATIONAL FLAGS header block)
+# Routing flags emitted by agents (issues_found, tests_pass, backlog_approved, …) are
+# documented in agents/<id>.md result contracts and consumed by transitions[].condition;
+# they are intentionally NOT duplicated here. The smoke flag-contract linter (TSK-016)
+# validates every condition identifier against: iteration_counters keys + the source
+# agent's contract + this registry (derived / workflow_state).
+flag_registry:
+  derived:
+    no_fix_flags_present:
+      computed_from: code-implementer result
+      rule: true when none of security/ui/data/test/perf_fixes_complete is set
+      consumed_by: [T34]
+    all_audits_complete:
+      computed_from: workflow state (requested vs returned Phase 1 audits)
+      rule: every requested audit returned; deployment_only counts as returned (T23c)
+      consumed_by: [T12a, T12b, T12c, T13, T_AGG_TO_DEVOPS]
+  workflow_state:
+    express_lane:
+      emitted_by: project-manager
+      emitted_at: T01_EXPRESS
+      persists: true
+      merged_into_evaluation_of: [code-reviewer, comprehensive-test-engineer]
+      rule: >
+        PM emits express_lane=true once at T01_EXPRESS; the orchestrator keeps it in
+        workflow state for the rest of the run and MERGES it into condition evaluation
+        of code-reviewer (T45a/T45b/T_EXPRESS_TEST) and comprehensive-test-engineer
+        (T51_6/T_EXPRESS_DONE) even though those agents never echo the flag themselves.
+        It also selects the PM express route (T01_EXPRESS) and the express final
+        (T_EXPRESS_DONE → project-manager).
+  informational:
+    verification_pass_only:
+      emitted_by: code-reviewer
+    forced:
+      emitted_by: various agents
+    blocked:
+      emitted_by: any agent
+      handled_by: BLOCKED-RESULT PROTOCOL (pre-route, above T34)
+    research_complete:
+      emitted_by: architecture-planner
+    source:
+      emitted_by: code-reviewer
+    deployment_complete:
+      emitted_by: devops-infrastructure-engineer
+      note: not consumed by routing — T67 is deliberately broad (see its note)
+    diagnostic_complete:
+      emitted_by: code-reviewer
+      consumed_by: research-diagnose command (workflow end, not a transition)
 # Counter Increment Rules:
 # Counters increment EACH time an agent re-runs for fixes (loop transition fires).
 # Specifically: increment AFTER receiving a loop result (issues_found, bugs_found, etc.)

@@ -410,13 +410,13 @@ The workflow ends when `project-manager` returns `workflow_complete: true` (afte
 | architecture-planner | T_AGG_TO_DEVOPS | devops-infrastructure-engineer | `deployment_only AND all_audits_complete` |
 | security-auditor (Phase 1) | T23a | architecture-planner | `security_audit_complete_with_findings OR security_audit_complete_no_findings` |
 | security-auditor (Phase 2) | T_SEC_VERIFY | code-implementer | `security_findings_not_resolved AND security_verification_iteration < 3` |
-| security-auditor (Phase 2) | T_SEC_PASS | code-reviewer | `security_verification_pass OR security_verification_iteration >= 3` |
+| security-auditor (Phase 2) | T_SEC_PASS | code-reviewer | `security_verification_pass OR security_verification_iteration >= 3 OR NOT security_findings_not_resolved` |
 | ui-ux-accessibility-specialist (Phase 1) | T23b | architecture-planner | `ui_audit_complete_with_findings OR ui_audit_complete_no_findings` |
 | ui-ux-accessibility-specialist (Phase 2) | T_UI_VERIFY | code-implementer | `ui_findings_not_resolved AND ui_verification_iteration < 3` |
-| ui-ux-accessibility-specialist (Phase 2) | T_UI_PASS | code-reviewer | `ui_verification_pass OR ui_verification_iteration >= 3` |
+| ui-ux-accessibility-specialist (Phase 2) | T_UI_PASS | code-reviewer | `ui_verification_pass OR ui_verification_iteration >= 3 OR NOT ui_findings_not_resolved` |
 | data-engineering-architect (Phase 1) | T23c | architecture-planner | `data_audit_complete_with_findings OR data_audit_complete_no_findings OR deployment_only` |
 | data-engineering-architect (Phase 2) | T_DATA_VERIFY | code-implementer | `data_findings_not_resolved AND data_verification_iteration < 3` |
-| data-engineering-architect (Phase 2) | T_DATA_PASS | code-reviewer | `data_verification_pass OR data_verification_iteration >= 3` |
+| data-engineering-architect (Phase 2) | T_DATA_PASS | code-reviewer | `data_verification_pass OR data_verification_iteration >= 3 OR NOT data_findings_not_resolved` |
 | code-implementer | T34 | code-reviewer | `no_fix_flags_present` |
 | code-implementer | T_CODE_TO_SEC | security-auditor | `security_fixes_complete` |
 | code-implementer | T_CODE_TO_UI | ui-ux-accessibility-specialist | `ui_fixes_complete` |
