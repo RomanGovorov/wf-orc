@@ -68,6 +68,7 @@ wf-orc/
 │   └── wf-orc/
 │       ├── run.md             # /wf-orc:run
 │       ├── research.md        # /wf-orc:research
+│       ├── research-diagnose.md # /wf-orc:research:diagnose
 │       └── full.md            # /wf-orc:full
 ├── skills/                    # Agent Skills (universal)
 │   ├── orchestrate/           # Main workflow skill
@@ -150,7 +151,7 @@ bash scripts/install_claude.sh
 
 The install script copies files into `~/.claude/skills/wf-orc/` and transforms the structure:
 
-- `commands/wf-orc/*.md` → `commands/*.md` (flattened) + `{{args}}` → `$ARGUMENTS` — yields `/wf-orc:run`, `/wf-orc:research`, `/wf-orc:full`
+- `commands/wf-orc/*.md` → `commands/*.md` (flattened) + `{{args}}` → `$ARGUMENTS` — yields `/wf-orc:run`, `/wf-orc:research`, `/wf-orc:research:diagnose`, `/wf-orc:full`
 - `skills/`, `agents/`, `workflow.yaml` — copied as-is
 - `.claude-plugin/plugin.json` — plugin manifest (auto-discovered as `wf-orc@skills-dir`)
 - `GEMINI.md` is NOT copied: Claude Code does not load a plugin-root `CLAUDE.md` into context. Orchestrator context reaches Claude sessions through the self-contained command files and the `orchestrate` skill (in Qwen Code, `GEMINI.md` is loaded via `contextFileName`)
@@ -172,6 +173,7 @@ bash scripts/uninstall_claude.sh
 |---------|-------------|
 | `/wf-orc:run <task>` | Standard workflow (bugfix, task with existing TZ) |
 | `/wf-orc:research <task>` | Research requirements, estimate costs |
+| `/wf-orc:research:diagnose <task>` | Investigate issues, find root cause |
 | `/wf-orc:full <task>` | Full project from scratch |
 | `orchestrate` skill | Auto-activates on trigger phrases (no slash command) |
 
@@ -190,6 +192,7 @@ claude plugin enable wf-orc@skills-dir
 |---------|------|-------------|----------|
 | `/wf-orc:run` | Bugfix | `project-manager` | Fix existing issue, TZ already exists |
 | `/wf-orc:research` | Research | `business-analyst` | Research requirements, estimate costs |
+| `/wf-orc:research:diagnose` | Diagnostic | `code-reviewer` | Investigate issues, find root cause |
 | `/wf-orc:full` | Full project | `business-analyst` | New project from scratch |
 
 ### Other Platforms
@@ -197,6 +200,7 @@ claude plugin enable wf-orc@skills-dir
 Use the `orchestrate` skill or describe your task naturally:
 - "run orchestration", "fix bug", "fix error", "implement task" → Standard workflow
 - "research", "estimate project", "study requirements" → Research workflow
+- "diagnose", "investigate", "check why", "root cause", "debug" → Diagnostic workflow
 - "create project from scratch", "develop from scratch", "new project" → Full workflow
 
 See `skills/orchestrate/SKILL.md` for the full list of trigger phrases.
@@ -218,6 +222,8 @@ User Request
   → tech-docs-writer
   → project-manager (done)
 ```
+
+*This shows the standard workflow (`/wf-orc:run`). Other entry flows: `/wf-orc:research` (business-analyst → architecture-planner → stop), `/wf-orc:research:diagnose` (code-reviewer → diagnostic report → stop), `/wf-orc:full` (business-analyst → architecture-planner → project-manager → full workflow).*
 
 <!-- BEGIN GENERATED:agents_table -->
 ## Agents
@@ -282,6 +288,7 @@ python scripts/generate_all.py
 | `commands/wf-orc/run.md` | `templates/commands/run.md.tmpl` | workflow.yaml transitions + counters + condition map |
 | `commands/wf-orc/full.md` | `templates/commands/full.md.tmpl` | static fragments only (no GENERATED directives) |
 | `commands/wf-orc/research.md` | `templates/commands/research.md.tmpl` | static content |
+| `commands/wf-orc/research-diagnose.md` | `templates/commands/research-diagnose.md.tmpl` | static content |
 | `GEMINI.md` | `templates/GEMINI.md.tmpl` | workflow.yaml agents + counters |
 | `AGENTS.md` | (copy of `GEMINI.md`) | byte-identical copy for platforms that don't resolve file pointers |
 
@@ -324,7 +331,8 @@ templates/
 ├── commands/                     # Command templates
 │   ├── run.md.tmpl
 │   ├── full.md.tmpl
-│   └── research.md.tmpl
+│   ├── research.md.tmpl
+│   └── research-diagnose.md.tmpl
 └── GEMINI.md.tmpl               # Context file template
 ```
 
@@ -354,6 +362,7 @@ If you need to change the **structure** of generated files (not just data):
 - `templates/commands/run.md.tmpl` — structure of /wf-orc:run command
 - `templates/commands/full.md.tmpl` — structure of /wf-orc:full command
 - `templates/commands/research.md.tmpl` — structure of /wf-orc:research command
+- `templates/commands/research-diagnose.md.tmpl` — structure of /wf-orc:research:diagnose command
 - `templates/GEMINI.md.tmpl` — structure of context file
 - `templates/fragments/*.md` — reusable content sections
 
@@ -367,6 +376,7 @@ This regenerates:
 - `commands/wf-orc/run.md`
 - `commands/wf-orc/full.md`
 - `commands/wf-orc/research.md`
+- `commands/wf-orc/research-diagnose.md`
 - `GEMINI.md`
 
 ### Step 4: Regenerate README.md tables
@@ -437,7 +447,7 @@ IMPORTANT: Check file CONTENTS, not just structure. Read each file completely.
 
 ### 1. README.md
 - All 12 agents in the table match agents/*.md
-- Commands (/wf-orc:run, /wf-orc:research, /wf-orc:full) are described correctly
+- Commands (/wf-orc:run, /wf-orc:research, /wf-orc:research:diagnose, /wf-orc:full) are described correctly
 - Iteration counters table (should have 10 counters)
 - Workflow diagram reflects actual transitions
 - Structure tree shows all directories (including scripts/, templates/)
@@ -463,7 +473,7 @@ IMPORTANT: Check file CONTENTS, not just structure. Read each file completely.
 - No cross-references to non-existent files
 
 ### 5. Commands (commands/wf-orc/*.md)
-- run.md, research.md, full.md
+- run.md, research.md, research-diagnose.md, full.md
 - Transitions match workflow.yaml
 - Condition Evaluation Map is correct
 
@@ -514,7 +524,7 @@ Context: wf-orc is a multi-agent workflow orchestrator for AI platforms. The pro
 - All transitions are valid — no **unbounded** cycles (every loop is guarded by an iteration counter), no dead ends, no unreachable states
 - Conditions are correct and consistent
 - Iteration counters (10 items) — all defined
-- Process definitions (10 processes) are correct
+- Process definitions (11 processes) are correct
 - code-implementer states (7 states) are correct
 - Escalation paths are correct
 - Parallel transitions (T45a, T45b) are correct
@@ -533,7 +543,7 @@ Context: wf-orc is a multi-agent workflow orchestrator for AI platforms. The pro
 - Tools lists are correct
 
 ### 4. Commands (commands/wf-orc/*.md)
-- run.md, research.md, full.md
+- run.md, research.md, research-diagnose.md, full.md
 - Transitions match workflow.yaml
 - Condition Evaluation Map is correct
 

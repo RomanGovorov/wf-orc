@@ -18,8 +18,9 @@
 - [ ] `claude plugin disable wf-orc@skills-dir` / `enable` work
 
 ### 2. Commands
-- [ ] `/wf-orc:run <task>`, `/wf-orc:research <task>`, `/wf-orc:full <task>` all resolve (flattened `commands/*.md`, single plugin prefix — no `wf-orc:wf-orc:*`)
+- [ ] `/wf-orc:run <task>`, `/wf-orc:research <task>`, `/wf-orc:research:diagnose <task>`, `/wf-orc:full <task>` all resolve (flattened `commands/*.md`, single plugin prefix — no `wf-orc:wf-orc:*`; diagnose comes from flattened `commands/research-diagnose.md`)
 - [ ] `{{args}}` was transformed to `$ARGUMENTS` in installed copies; user task text is substituted (no literal `$ARGUMENTS`/`{{args}}` in the injected prompt)
+- [ ] All 4 installed command files start with frontmatter (`---` at byte 0) and their `description:` is visible in the slash-command registry (M4 regression check)
 
 ### 3. Agents
 - [ ] All 12 agents visible as `wf-orc:<name>` subagent types
@@ -39,6 +40,7 @@
 - [ ] **Blocked protocol:** `blocked: true` → one retry with error context → force forward; counters not incremented
 - [ ] **deployment_only routing:** data agent → T23c → architecture-planner aggregation → T_AGG_TO_DEVOPS → devops; no dead-end when security/UI audits ran in parallel
 - [ ] Forced progress at iteration ≥ max, incl. `forced: true` results from test-engineer/perf-analyst
+- [ ] **Diagnose route:** "diagnose" / "root cause" trigger → `orchestrate` skill → `/wf-orc:research:diagnose` → code-reviewer → diagnostic report → STOP (no transition evaluation, no implementation)
 
 ### 6. Skills
 - [ ] All 14 skills visible as `wf-orc:<skill-name>`; Skill tool resolves the namespaced names
@@ -48,6 +50,7 @@
 ### 7. Artifacts
 - [ ] All agents create expected artifacts (incl. `docs/testing/coverage-report.md`)
 - [ ] File paths match documentation (docs/...)
+- [ ] Diagnostic mode writes `.wf-orc/artifacts/diagnostics/diagnostic-<TSK-ID-or-slug>-<date>.md` (task-scoped name, date `YYYY-MM-DD`)
 
 ## Results Summary
 

@@ -16,13 +16,16 @@
 - [ ] `gemini-extension.json` converted to `qwen-extension.json`; `contextFileName: GEMINI.md` preserved
 - [ ] Extension appears in `qwen extensions list`
 - [ ] GEMINI.md context is loaded (orchestrator rules visible without invoking a command)
-- [ ] All files copied correctly (agents/ 12 files, skills/ 14 dirs, commands/wf-orc/ 3 files, workflow.yaml)
+- [ ] All files copied correctly (agents/ 12 files, skills/ 14 dirs, commands/wf-orc/ 4 files, workflow.yaml)
 
 ### 2. Commands
 - [ ] `/wf-orc:run test task` — launches project-manager; `{{args}}` substituted (no literal `{{args}}` in prompt)
 - [ ] `/wf-orc:research test task` — launches business-analyst
+- [ ] `/wf-orc:research:diagnose test task` — launches code-reviewer; STOP after diagnostic report (no implementation, no transition evaluation)
 - [ ] `/wf-orc:full test task` — launches business-analyst
 - [ ] Commands appear in command list (named from `commands/wf-orc/` subdirectory → `/wf-orc:<name>`)
+- [ ] All 4 command files start with frontmatter (`---` at byte 0) and their `description:` is visible in the slash-command registry (M4 regression check)
+- [ ] Trigger routing: "diagnose" / "root cause" → `orchestrate` skill → `/wf-orc:research:diagnose` → code-reviewer → STOP
 
 ### 3. Agent Launch
 - [ ] `agent(subagent_type="project-manager", prompt="test")` — works
@@ -55,6 +58,7 @@
 - [ ] All agents create expected artifacts (incl. `docs/testing/coverage-report.md`)
 - [ ] Artifacts passed correctly between agents (T_AGG_TO_DEVOPS forwards security/ui findings to devops)
 - [ ] File paths match documentation (docs/...)
+- [ ] Diagnostic mode writes `.wf-orc/artifacts/diagnostics/diagnostic-<TSK-ID-or-slug>-<date>.md` (task-scoped name, date `YYYY-MM-DD`)
 
 ### 7. Skills
 - [ ] `orchestrate` skill activates on trigger phrases

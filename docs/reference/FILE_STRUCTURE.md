@@ -100,6 +100,9 @@ docs/
 ├── reviews/                   # Code review reports (code-reviewer)
 │   └── review-<TSK-ID>.md    # One per task, never merge
 │
+├── diagnostics/               # Diagnostic reports (code-reviewer, diagnostic mode)
+│   └── diagnostic-<TSK-ID-or-slug>-<date>.md
+│
 ├── testing/                   # Test reports and bug reports (comprehensive-test-engineer)
 │   ├── test-report.md
 │   ├── coverage-report.md
@@ -138,7 +141,7 @@ docs/
     └── workflow-complete-<TSK-ID>.md
 ```
 
-### Task Management (`tasks/` — tracked in git)
+### Task Management (`tasks/` — gitignored working artifacts)
 
 ```
 tasks/
@@ -193,6 +196,7 @@ infrastructure/
 
 ### code-reviewer
 - **Review reports** (working): `.wf-orc/artifacts/reviews/review-<TSK-ID>.md`
+- **Diagnostic reports** (working): `.wf-orc/artifacts/diagnostics/diagnostic-<TSK-ID-or-slug>-<date>.md`
 
 ### comprehensive-test-engineer
 - **Test plan** (final): `docs/testing/test-plan.md`
@@ -211,7 +215,7 @@ infrastructure/
 ### project-manager
 - **Workflow reports** (working): `.wf-orc/artifacts/workflow/workflow-complete*.md`
 - **Review state** (working): `.wf-orc/artifacts/context/doc-review-state.md`
-- **Task files** (git-tracked): `tasks/active/TSK-*.md`, `tasks/done/TSK-*.md`, `tasks/backlog.md`
+- **Task files** (gitignored): `tasks/active/TSK-*.md`, `tasks/done/TSK-*.md`, `tasks/backlog.md`
 
 ### tech-docs-writer
 - **API docs** (final): `docs/guides/api/api-docs.md`, `docs/guides/api/openapi.yaml`
@@ -238,4 +242,4 @@ infrastructure/
 
 - Each agent's `File Naming Notes` section contains agent-specific details
 - `workflow.yaml` defines the workflow transitions and agent responsibilities
-- `.gitignore` includes `.wf-orc/artifacts/` to keep working artifacts out of version control
+- `.gitignore` includes `.wf-orc/artifacts/` and `tasks/` to keep working artifacts out of version control
