@@ -2,10 +2,12 @@
 .playwright-mcp/
 .qwen/
 .vscode/
-# Ignore docs/ except reference
+# Ignore docs/ except reference and architecture (tracked exceptions)
 docs/*
 !docs/reference/
 !docs/reference/**
+!docs/architecture/
+!docs/architecture/**
 __pycache__/
 .env
 tasks/

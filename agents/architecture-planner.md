@@ -236,7 +236,7 @@ When launched via `/wf-orc:research`, create high-level architecture only. Do NO
 ```
 
 **IMPORTANT:** When `deployment_only: true` is returned:
-1. Do not include audit findings reports (threat_model, security_requirements, etc.) — only include the aggregated audit completion flags
+1. INCLUDE all available audit artifacts in the aggregate result — findings reports (`security_findings_report`, `ui_findings_report`, `data_findings_report`) included, exactly as in the canonical example above. Artifact-forwarding convention: the orchestrator forwards the artifacts listed on the fired transition, and `T_AGG_TO_DEVOPS` in workflow.yaml deliberately includes the security/ui findings so devops receives the FULL aggregated audit context in one handoff (devops Input Data consumes them on the deployment-only path). Do not strip findings or reduce the result to completion flags only.
 2. The orchestrator routes to `devops-infrastructure-engineer` via T_AGG_TO_DEVOPS instead of `code-implementer` via T13
 
 **IMPORTANT:** When `research_complete: true` is returned, the orchestrator MUST:

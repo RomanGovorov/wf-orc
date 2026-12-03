@@ -1,6 +1,6 @@
 # File Structure Guide for wf-orc Agents
 
-**Version:** 2.1
+**Version:** 2.2
 **Date:** 2026-12-03
 **Purpose:** Centralized reference for documentation and artifact file placement across all wf-orc agents
 
@@ -16,6 +16,8 @@ wf-orc separates files into two categories:
 **Rule:** If a file is a final project deliverable (readable by humans after the workflow), it goes in `docs/`. If it's a working report used only during the workflow (reviews, test reports, findings), it goes in `.wf-orc/artifacts/`.
 
 **Note:** This file is located in the wf-orc plugin repository itself, not in the target project. It serves as a reference for all wf-orc agents.
+
+**Tracking convention:** In TARGET projects, final documentation under `docs/` is tracked in git (per the tree below). In the wf-orc extension repository itself, `docs/*` is gitignored with two tracked exceptions (see `.gitignore`): `docs/reference/` (developer reference docs — this file, AUDIT_CHECKLIST.md, release notes, platform requirements, skill-splitting standard) and `docs/architecture/` (architecture design records — system-architecture, implementation plans incl. wave plans, data-flow, component-specifications, and `adrs/ADR-001…006`).
 
 ---
 
@@ -242,4 +244,4 @@ infrastructure/
 
 - Each agent's `File Naming Notes` section contains agent-specific details
 - `workflow.yaml` defines the workflow transitions and agent responsibilities
-- `.gitignore` includes `.wf-orc/artifacts/` and `tasks/` to keep working artifacts out of version control
+- `.gitignore` includes `.wf-orc/artifacts/` and `tasks/` to keep working artifacts out of version control; in the extension repo `docs/*` is ignored except the tracked `docs/reference/` and `docs/architecture/` exceptions

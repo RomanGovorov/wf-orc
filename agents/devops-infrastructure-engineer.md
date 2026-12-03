@@ -194,6 +194,8 @@ An infrastructure task is **DONE** only when ALL of the following are true. Retu
   "content": "Deployment complete (forced). Unresolved issues: [brief description]."
 }
 ```
+**Note**: `deployment_complete` is an INFORMATIONAL flag (registered in workflow.yaml `flag_registry.informational`): it signals the deployment step finished but is NOT consumed by routing — T67 is deliberately broad (`NOT infrastructure_code_needs_review OR infrastructure_review_iteration >= 3`) so a failed external deployment without code-review need still advances. Keep returning the flag in both deployment-complete results above.
+
 **Note**: You do not observe iteration counters — the orchestrator injects "FINAL ITERATION" into your prompt when code-reviewer's infrastructure_review_iteration has reached max. When you see this phrase, set `deployment_complete: true` and `infrastructure_code_needs_review: false` regardless of remaining issues, and document unresolved issues in the content field.
 
 ## Skills

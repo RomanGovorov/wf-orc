@@ -1,11 +1,11 @@
 # Release Notes — wf-orc v0.6.6
 
 **Version:** 0.6.6 | **Date:** 2026-12-03 | **Author:** tech-docs-writer (wf-orc audit-fix workflow)
-**Previous release:** 0.6.5 (`github/main` = `69a71ea`) | **Status:** repo-side release-ready; deployment deferred (see below)
+**Previous release:** 0.6.5 (`github/main` = `69a71ea`) | **Status:** released — deployed 2026-12-03 (see below)
 
 ## Summary
 
-v0.6.6 ships the `/wf-orc:research-diagnose` workflow (feature commit `31c2be4`) plus an audit fix wave. The 2026-12-03 diagnostic audit found **13 findings (5 MEDIUM + 8 LOW)**; **12 were fixed in-repo** across TSK-001…TSK-007 (**8 local commits**, `dfa360e`…`8ab378f`). The 13th (M5, deployment) is **deferred by user decision B (2026-12-03)** — local commits only, no push, no installed-extension changes.
+v0.6.6 ships the `/wf-orc:research-diagnose` workflow (feature commit `31c2be4`) plus an audit fix wave. The 2026-12-03 diagnostic audit found **13 findings (5 MEDIUM + 8 LOW)**; **12 were fixed in-repo** across TSK-001…TSK-007 (**8 local commits**, `dfa360e`…`8ab378f`). The 13th (M5, deployment) was initially **deferred by user decision B (2026-12-03)**, then **executed the same day** with explicit user authorization (TSK-008 — see below).
 
 ## Changes (fix wave)
 
@@ -32,9 +32,17 @@ Feature (pre-wave): `31c2be4` — `/wf-orc:research-diagnose` command, template,
 
 Working-artifact paths above are gitignored (disposable per-run); the summaries here are the durable record.
 
-## Deferred deployment (M5 / TSK-008)
+## Deployment (M5 / TSK-008) — executed 2026-12-03
 
-User decision B (2026-12-03): **no push, no `~/.qwen/extensions/wf-orc` changes** in this workflow. Local `main` is 9 commits ahead of `github/main` (`69a71ea`); the installed extension predates the diagnose feature. Deployment instructions (push + refresh + verification) are recorded in `tasks/done/TSK-008_deploy-push-and-refresh-extension.md` (gitignored working file) and were verified accurate and executable by devops. Execute later with explicit user authorization.
+**History:** user decision B (2026-12-03) initially deferred deployment — no push, no `~/.qwen/extensions/wf-orc` changes; at that point local `main` was 9 commits ahead of `github/main` (`69a71ea`) and the installed extension predated the diagnose feature. Deployment instructions were recorded in `tasks/done/TSK-008_deploy-push-and-refresh-extension.md` (gitignored working file) and verified accurate and executable by devops.
+
+**Executed 2026-12-03** with explicit user authorization (TSK-008):
+
+1. **Push:** `git push github main` → `69a71ea..e405348` (feature `31c2be4` + fix wave + docs commit, v0.6.6).
+2. **Refresh:** `qwen extensions update wf-orc` (extension-manager install) → "successfully updated: 0.6.5 → 0.6.6". Non-interactive runs need `printf 'y\n' |` (the command prompts for confirmation).
+3. **Verification (all green):** `commands/wf-orc/` contains all 4 commands incl. `research-diagnose.md` with `---` at line 1 (M4 frontmatter-first live); `gemini-extension.json` version 0.6.6; `cmp GEMINI.md AGENTS.md` identical; install metadata `gitCommit` = `e405348` = `github/main` = repo HEAD **at deploy time**. No other extension files touched; no `.env` changes.
+
+**M5 fully addressed.** Subsequent audit-fix waves (v0.6.7 preparation) are committed locally; their push + refresh is a separate authorized post-workflow deploy (TSK-019).
 
 ## Follow-up backlog (devops recommendations — not implemented in this wave)
 
@@ -49,5 +57,5 @@ R2 (README Step 6 version-surface list omitted `workflow.yaml`) was fixed in the
 ## Upgrade notes
 
 - No breaking changes: workflow DSL keeps 45 transitions / 11 processes / 12 agents / 10 counters; the PM terminal-routing fix (M2) affects orchestrator internals only.
-- Installed extensions: refresh per TSK-008 after push. Claude Code users: `git pull` → `python3 scripts/generate_all.py` → `bash scripts/install_claude.sh`.
+- Installed extensions: Qwen Code extension refreshed 2026-12-03 per TSK-008 (0.6.5 → 0.6.6). Claude Code users: `git pull` → `python3 scripts/generate_all.py` → `bash scripts/install_claude.sh`.
 - Verify any checkout with `python3 tests/test_smoke.py` (exit 0 = 8/8 checks pass).
