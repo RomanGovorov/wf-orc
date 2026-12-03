@@ -155,7 +155,7 @@ def resolve_includes(content, max_depth=5):
     """
     def replace_include(match):
         fragment_path = match.group(1)
-        # L10 guard: validate BEFORE joining. pathlib's `/` operator silently
+        # L11 guard: validate BEFORE joining. pathlib's `/` operator silently
         # discards the left side for absolute paths, and `..` components can
         # escape templates/. Reject both with a loud error naming the directive.
         parts = Path(fragment_path)
@@ -360,7 +360,7 @@ AUTO_GENERATED_HEADER = "<!-- AUTO-GENERATED from templates — DO NOT EDIT manu
 # Qwen parseMarkdownCommand requires frontmatter at byte 0 (/^---\n/).
 # Insert the AUTO-GENERATED comment AFTER the frontmatter block when present;
 # prepend it for files without frontmatter (GEMINI.md/AGENTS.md context files).
-# L10: tolerate CRLF line endings (\r?\n) so a CRLF template still keeps its
+# L11: tolerate CRLF line endings (\r?\n) so a CRLF template still keeps its
 # frontmatter at byte 0 instead of getting the comment prepended before it.
 FRONTMATTER_RE = re.compile(r"\A---\r?\n.*?\r?\n---(?=\r?\n|$)", re.DOTALL)
 
@@ -506,7 +506,7 @@ def main():
             return 1
 
     # Patch README.md (replace GENERATED marker sections)
-    # L10: missing markers must produce a clean actionable error, not a traceback.
+    # L11: missing markers must produce a clean actionable error, not a traceback.
     try:
         patch_readme(workflow)
     except ValueError as e:

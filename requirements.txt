@@ -1,4 +1,4 @@
 # Required for scripts/generate_all.py
-# L11: lower-bound pin — PyYAML 5.x full_load has CVE-2020-14343
+# L10: lower-bound pin — PyYAML 5.x full_load has CVE-2020-14343
 # (project uses safe_load, but 6.0.1+ removes the exposure entirely).
 PyYAML>=6.0.1
