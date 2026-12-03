@@ -1,7 +1,7 @@
 # File Structure Guide for wf-orc Agents
 
-**Version:** 2.0
-**Date:** 2026-10-22
+**Version:** 2.1
+**Date:** 2026-12-03
 **Purpose:** Centralized reference for documentation and artifact file placement across all wf-orc agents
 
 ---

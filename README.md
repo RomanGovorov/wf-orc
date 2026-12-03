@@ -101,6 +101,7 @@ wf-orc/
         ├── CLAUDE-CODE-OFFICIAL-REQUIREMENTS.md
         ├── QWEN-CODE-OFFICIAL-REQUIREMENTS.md
         ├── FILE_STRUCTURE.md  # Standard directory structure for target projects
+        ├── RELEASE-0.6.6.md   # Release notes — v0.6.6 audit fix wave
         ├── SKILL_SPLITTING_STANDARD.md
         └── SKILL_SPLITTING_RESULTS.json
 ```
@@ -392,9 +393,13 @@ Run project verification (see [Project Verification](#project-verification) belo
 
 ### Step 6: Bump version
 
-Update version in all plugin manifests and test templates:
+Update version in `workflow.yaml`, all plugin manifests, and test templates
+(smoke check 4 enforces agreement across all these surfaces):
 
 ```bash
+# Update version in workflow.yaml (single source of truth — quoted value)
+sed -i 's/^version: "0.6.3"/version: "0.6.4"/' workflow.yaml
+
 # Update version in JSON manifests (example: 0.6.3 → 0.6.4)
 sed -i 's/"version": "0.6.3"/"version": "0.6.4"/g' \
   gemini-extension.json \
