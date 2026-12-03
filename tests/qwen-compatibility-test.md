@@ -5,7 +5,7 @@
 
 ## Test Environment
 - **Qwen Code version:** [specify version]
-- **wf-orc version:** 0.6.6
+- **wf-orc version:** 0.6.7
 - **Test date:** [YYYY-MM-DD]
 - **Tester:** [name]
 
