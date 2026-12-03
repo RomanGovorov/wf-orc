@@ -98,7 +98,7 @@ User Request
 
 **Rule:** When counter ≥ max → force forward progress (document unresolved issues, continue workflow).
 
-**Rule:** When T45a/T45b fire → reset `code_review_iteration`, `test_fix_review_iteration`, `perf_fix_review_iteration` to 0 — evaluate conditions BEFORE resetting (`counter_reset_rules` in workflow.yaml).
+**Rule:** When T45a/T45b fire (standard) OR T_EXPRESS_TEST fires (express equivalent) → reset `code_review_iteration`, `test_fix_review_iteration`, `perf_fix_review_iteration` to 0 — evaluate conditions BEFORE resetting (`counter_reset_rules` in workflow.yaml).
 
 ## Key Rules
 
@@ -142,7 +142,7 @@ The `orchestrate` skill provides task type detection and workflow dispatch:
 - **Forced progress**: when iteration ≥ max, continue forward regardless of issues
 - **Blocked results**: retry the same agent once with error context, then force forward
 - **Parallel join**: devops starts only after BOTH test + performance complete
-- **Counter resets**: T45a/T45b firing resets the three application-review counters (`counter_reset_rules` in workflow.yaml)
+- **Counter resets**: T45a/T45b (standard) or T_EXPRESS_TEST (express) firing resets the three application-review counters (`counter_reset_rules` in workflow.yaml)
 - **Phase detection**: incoming transition determines Phase 1 (audit) vs Phase 2 (verification)
 - **Research stops early**: `/wf-orc:research` stops after architecture-planner (no implementation)
 - **Diagnostic stops early**: `/wf-orc:research-diagnose` stops after code-reviewer (investigation only, no implementation)

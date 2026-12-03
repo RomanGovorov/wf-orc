@@ -3,10 +3,13 @@ version: "0.6.6"
 #
 # Conventions:
 # - Forced-pass: when iteration >= max (3), the reviewing agent MUST pass
-#   regardless of remaining issues. Reviewing agents: code-reviewer,
-#   security-auditor, ui-ux-accessibility-specialist, data-engineering-architect,
-#   comprehensive-test-engineer, performance-analyst, tech-docs-writer.
-#   Unresolved issues are documented in the output report.
+#   regardless of remaining issues. Agents with forced Result-Format variants (9):
+#   code-reviewer, security-auditor, ui-ux-accessibility-specialist,
+#   data-engineering-architect, comprehensive-test-engineer, performance-analyst,
+#   tech-docs-writer, devops-infrastructure-engineer, project-manager.
+#   Unresolved issues are documented in the output report. The orchestrator injects
+#   "FINAL ITERATION" into the launch prompt when the agent's counter is >= max —
+#   injection rule: templates/fragments/forced_progress.md (rendered into run.md).
 # - Phase context: Phase 1 transitions (T23a/b/c) have phase: initial_audit_collect.
 #   Phase 2 transitions (T_SEC_VERIFY/PASS, T_UI_VERIFY/PASS, T_DATA_VERIFY/PASS)
 #   have phase: verification explicitly. The orchestrator reads this field.

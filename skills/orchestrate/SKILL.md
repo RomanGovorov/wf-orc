@@ -35,7 +35,7 @@ You are the workflow orchestrator (main session). Choose the appropriate command
 - **Forced progress**: ALL agents return `status: "pass"` (never "fail"); when iteration ≥ max, continue forward and document unresolved issues
 - **Blocked results**: `blocked: true` → re-launch the same agent once with error context, then force forward (BLOCKED-RESULT PROTOCOL in workflow.yaml)
 - **Parallel join**: subagents run in the background on both platforms — devops-infrastructure-engineer starts only after BOTH test + performance results have arrived
-- **Counter resets**: when T45a/T45b fire, reset `code_review_iteration`, `test_fix_review_iteration`, `perf_fix_review_iteration` to 0 (evaluate → fire → reset → launch)
+- **Counter resets**: when T45a/T45b fire (standard) OR T_EXPRESS_TEST fires (express equivalent), reset `code_review_iteration`, `test_fix_review_iteration`, `perf_fix_review_iteration` to 0 (evaluate → fire → reset → launch)
 - **Phase detection**: incoming transition determines Phase 1 (audit) vs Phase 2 (verification) for audit agents
 - **User interaction**: sub-agents cannot ask the user directly on either platform — relay `needs_user_input: true` results (ask from the main session, re-launch the agent with answers)
 - **deployment_only**: architecture-planner is the single aggregation point — it routes to code-implementer (T13) or devops (T_AGG_TO_DEVOPS)

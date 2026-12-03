@@ -7,13 +7,27 @@ When iteration ≥ max:
 - Orchestrator continues to the next agent regardless
 - Workflow never gets stuck
 
-### Orchestrator injection rule for review agents
+### Orchestrator injection rule (FINAL ITERATION)
 
-Review agents (code-reviewer, security-auditor, ui-ux-accessibility-specialist, data-engineering-architect) do not observe iteration counters — those are orchestrator state. When the orchestrator re-launches a review agent with its counter already ≥ max, it MUST append this instruction to the launch prompt:
+Agents do not observe iteration counters — those are orchestrator state. ALL 9 agents with forced Result-Format variants rely on the orchestrator injecting the trigger phrase into the launch prompt when the agent's counter is already ≥ max. When re-launching such an agent at counter ≥ max, the orchestrator MUST append this instruction to the launch prompt:
 
-> **FINAL ITERATION**: return a pass result (`code_review_pass: true` / `*_verification_pass: true`) with `forced: true` set, documenting any unresolved issues in the `content` and relevant report. Do not loop.
+> **FINAL ITERATION**: return your forced-pass Result-Format variant with `forced: true`, document unresolved issues in content/report, do not loop.
 
-This is what makes the `forced: true` variants (defined in each review-agent's Result Format) actually reachable. Without this injection, a review agent on its 4th run would not know it's forced and might emit a FAIL verdict, which would then be laundered into a pass via the counter guard with no `forced` marker.
+Per-agent counter triggers and expected forced variants (each variant is defined in that agent's Result Format):
+
+| Agent | Counter trigger (≥ max) | Expected forced Result-Format variant |
+|---|---|---|
+| code-reviewer | `code_review_iteration` (application); `test_fix_review_iteration` / `perf_fix_review_iteration` also force T45a/T45b | application: `code_review_pass: true` + `forced: true`; infrastructure context (`infrastructure_review_iteration`): `infrastructure_review_pass: false` + `forced: true` → T_DEVOPS_REVIEW_FORCE_PASS |
+| security-auditor | `security_verification_iteration` | `security_verification_pass: true` + `forced: true` |
+| ui-ux-accessibility-specialist | `ui_verification_iteration` | `ui_verification_pass: true` + `forced: true` |
+| data-engineering-architect | `data_verification_iteration` | `data_verification_pass: true` + `forced: true` |
+| comprehensive-test-engineer | `test_iteration` | `tests_pass: true` + `forced: true` |
+| performance-analyst | `performance_iteration` | `performance_pass: true` + `forced: true` |
+| tech-docs-writer | `documentation_iteration` | `documentation_complete: true` + `forced: true` (Known Gaps section) |
+| devops-infrastructure-engineer | `infrastructure_review_iteration` (code-reviewer's counter) | `deployment_complete: true` + `infrastructure_code_needs_review: false` + `forced: true` |
+| project-manager | `documentation_iteration` | `workflow_complete: true` — Phase 6 "FINAL ITERATION" rule → Phase 7 terminal result (T_PM_COMPLETE) |
+
+This is what makes the `forced: true` variants (defined in each agent's Result Format) actually reachable. Without this injection, an agent on its 4th run would not know it's forced and might emit a FAIL verdict or a revision request, which would then be laundered into a pass via the counter guard with no `forced` marker.
 
 ### Blocked results (`blocked: true`)
 

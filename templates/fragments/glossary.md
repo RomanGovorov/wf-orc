@@ -3,7 +3,7 @@
 | Term | Definition | Example |
 |------|------------|---------|
 | **Pass** | Agent completed successfully | `status: "pass"` |
-| **Complete** | Artifact or phase finished | `security_audit_complete: true` |
+| **Complete** | Artifact or phase finished | `security_audit_complete_no_findings: true` |
 | **Iteration** | One cycle of fix-review loop | `code_review_iteration: 2` |
 | **Transition** | Move from one agent to another | `T34: code-implementer → code-reviewer` |
 | **Artifact** | Output document or file | `system_architecture_document` |

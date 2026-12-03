@@ -45,7 +45,8 @@ You are the **workflow orchestrator**. You manage a multi-agent development pipe
   - `code_review_iteration`, `test_fix_review_iteration`, `perf_fix_review_iteration`, `infrastructure_review_iteration`
   - `security_verification_iteration`, `ui_verification_iteration`, `data_verification_iteration`
   - `test_iteration`, `performance_iteration`, `documentation_iteration`
-- **Counter resets** (`counter_reset_rules` in workflow.yaml): when T45a/T45b fire (workflow advances into the test+perf phase), reset `code_review_iteration`, `test_fix_review_iteration`, `perf_fix_review_iteration` to 0. Strict order: evaluate conditions FIRST → fire → reset → launch. NEVER reset `test_iteration`, `performance_iteration`, `infrastructure_review_iteration`.
+- **Counter increments** (`increment_on` per counter in `iteration_counters`, workflow.yaml): increment exactly once per fix cycle — when the enumerated `increment_on` transition fires (AFTER evaluating the result, BEFORE launching its target). Entry/paired transitions (T_CODE_TO_*, T_DEVOPS_REVIEW, T34, T70) do NOT increment. `documentation_iteration` lists two disjoint triggers (T70_REV, T70_RETRY) — exactly one fires per tech-docs-writer re-launch.
+- **Counter resets** (`counter_reset_rules` in workflow.yaml): when T45a/T45b fire (standard) OR T_EXPRESS_TEST fires (express equivalent) — workflow advances from application code review into the test phase — reset `code_review_iteration`, `test_fix_review_iteration`, `perf_fix_review_iteration` to 0. Strict order: evaluate conditions FIRST → fire → reset → launch. NEVER reset `test_iteration`, `performance_iteration`, `infrastructure_review_iteration`.
 
 - Track workflow state: which agents have run, current phase, collected artifacts
 
@@ -146,22 +147,37 @@ if (agentResult.blocked) {
 
 #### 4. Evaluate Transitions
 
-**Only after verifying agent status and parsing result:**
+**Only after verifying agent status and parsing result.** The authoritative rules live in the workflow.yaml header — CONDITION EVALUATION RULES (state merge), TRANSITION PRIORITY (M3, ADR-005) and CATCH-ALL COVERAGE (M2, ADR-004). The pseudocode below implements them; on any conflict, workflow.yaml wins.
 
 ```javascript
-// Find matching transition
-const currentAgent = "project-manager";
-const transitions = workflow_yaml.transitions.filter(t => t.from === currentAgent);
+// 1. Collect ALL outgoing transitions of the current agent
+const candidates = workflow_yaml.transitions.filter(t => t.from === currentAgent);
 
-for (const transition of transitions) {
-  if (evaluate_condition(transition.condition, agentResult)) {
-    // Launch next agent
-    const nextAgent = transition.to;
-    await agent(subagent_type=nextAgent, prompt="...");
-    break;
-  }
-}
+// 2. Context scoping FIRST — incoming transition decides the evaluation set:
+//    code-reviewer: application (T34/T_CODE_TO_*/T_*_PASS) → T43*/T45a/b/T_EXPRESS_TEST only;
+//                   infrastructure (T_DEVOPS_REVIEW) → T_DEVOPS_REVIEW_* only.
+//    auditors: Phase 1 (incoming T12a/b/c) → T23a/b/c; Phase 2 (incoming T_CODE_TO_SEC/UI/DATA) → T_*_VERIFY/PASS.
+//    PM: entry launch → backlog routing; incoming T70 → doc-review routing (see workflow.yaml notes).
+const scoped = apply_context_scoping(candidates, incomingTransition);
+
+// 3. Evaluate against result flags MERGED with derived flags (no_fix_flags_present,
+//    all_audits_complete) and workflow state (express_lane) — see derived_conditions fragment.
+const matched = scoped.filter(t => evaluate_condition(t.condition, mergedFlags, counters));
+
+// 4. Contract-violating multi-match → apply documented priorities (workflow.yaml KEY RULES):
+//    terminal > routing; loop > forward at iter<3; parallel_start sets stay together.
+const selected = apply_priorities(matched);   // e.g. T43_TEST > T43_PERF > T43 > T45a/b
+
+// 5. Launch the FULL selected set — no first-match break.
+//    parallel_start (T45a+T45b) → launch ALL targets together (background), join before devops.
+for (const t of selected) launch(t.to, buildPrompt(t));
+
+// If matched is EMPTY → documented fallbacks: BLOCKED-RESULT catch-all (workflow.yaml),
+// CR flagless→code_review_pass, BA P2 task_type inference, PM T_PM_FORCE_TERMINATE,
+// TDW T70_RETRY, CTE/PA/Phase-2 NOT-clauses, AP catch-all. Never dead-end.
 ```
+
+A contract-conformant result fires exactly ONE transition (or the documented parallel set). Priorities are decisive only on contract violations and MUST be logged.
 
 ### Common Mistakes to Avoid
 
@@ -208,8 +224,8 @@ async function launchAgentWithRetry(agentType, prompt, maxRetries = 3) {
         };
       }
       
-      // Exponential backoff
-      await sleep(1000 * attempt);
+      // Exponential backoff: 1s, 2s, 4s
+      await sleep(1000 * 2 ** (attempt - 1));
     }
   }
 }
@@ -242,14 +258,14 @@ tail -20 ~/.qwen/projects/<project-hash>/subagents/<session-id>/agent-<type>-<ca
 - Background agents report via completion notifications
 - Multiple Agent calls in one message run concurrently
 - Wait for BOTH completion notifications before proceeding (for parallel branches)
-- Use `list_agents` to check status
+- Agent status and result arrive in the completion notification itself — wait for it before evaluating transitions (see Step 2); there is no roster to poll
 
 ### Summary Checklist
 
 Before interpreting agent result:
 
 - [ ] Agent launched successfully (no tool error)
-- [ ] Agent status checked via `list_agents`
+- [ ] Agent status verified (Qwen Code: `list_agents` roster; Claude Code: completion notification)
 - [ ] Agent status is "completed" (not "running" or "failed")
 - [ ] Agent result parsed from JSON
 - [ ] Required fields present (`status`, `artifacts`, flags)
@@ -381,7 +397,7 @@ The workflow ends when `project-manager` returns `workflow_complete: true` (afte
 | Term | Definition | Example |
 |------|------------|---------|
 | **Pass** | Agent completed successfully | `status: "pass"` |
-| **Complete** | Artifact or phase finished | `security_audit_complete: true` |
+| **Complete** | Artifact or phase finished | `security_audit_complete_no_findings: true` |
 | **Iteration** | One cycle of fix-review loop | `code_review_iteration: 2` |
 | **Transition** | Move from one agent to another | `T34: code-implementer → code-reviewer` |
 | **Artifact** | Output document or file | `system_architecture_document` |
@@ -450,6 +466,10 @@ The workflow ends when `project-manager` returns `workflow_complete: true` (afte
 
 Some transition conditions are **derived** — they are not directly returned by agents but computed by the orchestrator based on workflow state.
 
+**State-merge rule (mirror of the workflow.yaml header CONDITION EVALUATION RULES):** conditions are evaluated against the agent's result flags MERGED with:
+- DERIVED flags computed by the orchestrator from workflow state (`no_fix_flags_present`, `all_audits_complete` — see `flag_registry.derived`);
+- WORKFLOW-STATE flags that persist across agents (`express_lane` — see below and `flag_registry.workflow_state`).
+
 ### `no_fix_flags_present`
 
 **Definition:** True when none of the fix completion flags are set in code-implementer's result.
@@ -484,6 +504,30 @@ all_audits_complete = (
 
 **Use Case:** Used in T13 (implementation path) and T_AGG_TO_DEVOPS (deployment_only path) after all requested Phase 1 audits return to architecture-planner — the single aggregation point.
 
+### `express_lane` (workflow state)
+
+**Definition:** Persistent workflow-state flag — emitted ONCE by project-manager at T01_EXPRESS and kept in orchestrator state for the rest of the run. No agent echoes it; the orchestrator merges it into condition evaluation.
+
+**Merge rule (verbatim from the workflow.yaml header, L3):**
+
+> WORKFLOW-STATE flags that persist across agents (L3): express_lane is emitted by project-manager ONCE at T01_EXPRESS (see its note), persists in orchestrator state for the rest of the run, and is MERGED into the evaluation of T45a/T45b and T_EXPRESS_TEST (code-reviewer), T51_6 and T_EXPRESS_DONE (comprehensive-test-engineer), and the PM doc-review transitions T70_REV / T_PM_FORCE_TERMINATE — even though those agents never echo the flag themselves. See flag_registry.workflow_state (machine-readable merge rule).
+
+**Routing effects (mirror of `flag_registry.workflow_state.express_lane.rule`):** selects the PM express route (T01_EXPRESS) and the express final (T_EXPRESS_DONE → project-manager); disables T70_REV in express (`NOT express_lane` guard — express skips tech-docs-writer) and enables the T_PM_FORCE_TERMINATE express clause, which covers the express + documentation_needs_revision + iter<3 violation (completeness pairing, L4).
+
+### Informational flags (not used for routing)
+
+Carried in results for logging/context only — NO transition condition consumes them (mirror of the workflow.yaml INFORMATIONAL FLAGS block; machine-readable registry: `flag_registry.informational`):
+
+| Flag | Emitted by |
+|---|---|
+| `verification_pass_only` | code-reviewer |
+| `forced` | various agents (FINAL ITERATION injection — see Forced Progress) |
+| `blocked` | any agent (handled by the BLOCKED-RESULT PROTOCOL pre-route) |
+| `research_complete` | architecture-planner (research workflow end) |
+| `source` | code-reviewer |
+| `deployment_complete` | devops-infrastructure-engineer (T67 is deliberately broad) |
+| `diagnostic_complete` | code-reviewer (research-diagnose command end) |
+
 
 ---
 
@@ -515,10 +559,10 @@ code-reviewer handles TWO mutually exclusive contexts. The orchestrator MUST det
 ## Iteration Counter Rules
 
 - Each counter tracks fix cycles for a specific agent/domain
-- Increment the counter each time a **loop transition fires** (once per fix cycle, regardless of per-task launches)
+- Increment exactly once per fix cycle — when the counter's enumerated `increment_on` transition fires (AFTER evaluating the result, BEFORE launching its target). Entry/paired transitions (T_CODE_TO_*, T_DEVOPS_REVIEW, T34, T70) do NOT increment. Per-counter enumeration: `iteration_counters` in workflow.yaml (`documentation_iteration` has two disjoint triggers — T70_REV, T70_RETRY; exactly one fires per tech-docs-writer re-launch)
 - When counter ≥ max (see `iteration_counters` in workflow.yaml): **force forward progress** — document unresolved issues in the agent's output, continue workflow
 - Counters are independent — code review counter doesn't affect test counter
-- Counters also **RESET** when the workflow advances past the loop they guard — currently: T45a/T45b firing resets `code_review_iteration`, `test_fix_review_iteration`, `perf_fix_review_iteration` to 0 (strict order: evaluate → fire → reset → launch). See `counter_reset_rules` in workflow.yaml.
+- Counters also **RESET** when the workflow advances past the loop they guard — T45a/T45b fire (standard) OR T_EXPRESS_TEST fires (express equivalent) resets `code_review_iteration`, `test_fix_review_iteration`, `perf_fix_review_iteration` to 0 (strict order: evaluate → fire → reset → launch). See `counter_reset_rules` in workflow.yaml.
 
 ### Counter Ownership
 
@@ -583,13 +627,27 @@ When iteration ≥ max:
 - Orchestrator continues to the next agent regardless
 - Workflow never gets stuck
 
-### Orchestrator injection rule for review agents
+### Orchestrator injection rule (FINAL ITERATION)
 
-Review agents (code-reviewer, security-auditor, ui-ux-accessibility-specialist, data-engineering-architect) do not observe iteration counters — those are orchestrator state. When the orchestrator re-launches a review agent with its counter already ≥ max, it MUST append this instruction to the launch prompt:
+Agents do not observe iteration counters — those are orchestrator state. ALL 9 agents with forced Result-Format variants rely on the orchestrator injecting the trigger phrase into the launch prompt when the agent's counter is already ≥ max. When re-launching such an agent at counter ≥ max, the orchestrator MUST append this instruction to the launch prompt:
 
-> **FINAL ITERATION**: return a pass result (`code_review_pass: true` / `*_verification_pass: true`) with `forced: true` set, documenting any unresolved issues in the `content` and relevant report. Do not loop.
+> **FINAL ITERATION**: return your forced-pass Result-Format variant with `forced: true`, document unresolved issues in content/report, do not loop.
 
-This is what makes the `forced: true` variants (defined in each review-agent's Result Format) actually reachable. Without this injection, a review agent on its 4th run would not know it's forced and might emit a FAIL verdict, which would then be laundered into a pass via the counter guard with no `forced` marker.
+Per-agent counter triggers and expected forced variants (each variant is defined in that agent's Result Format):
+
+| Agent | Counter trigger (≥ max) | Expected forced Result-Format variant |
+|---|---|---|
+| code-reviewer | `code_review_iteration` (application); `test_fix_review_iteration` / `perf_fix_review_iteration` also force T45a/T45b | application: `code_review_pass: true` + `forced: true`; infrastructure context (`infrastructure_review_iteration`): `infrastructure_review_pass: false` + `forced: true` → T_DEVOPS_REVIEW_FORCE_PASS |
+| security-auditor | `security_verification_iteration` | `security_verification_pass: true` + `forced: true` |
+| ui-ux-accessibility-specialist | `ui_verification_iteration` | `ui_verification_pass: true` + `forced: true` |
+| data-engineering-architect | `data_verification_iteration` | `data_verification_pass: true` + `forced: true` |
+| comprehensive-test-engineer | `test_iteration` | `tests_pass: true` + `forced: true` |
+| performance-analyst | `performance_iteration` | `performance_pass: true` + `forced: true` |
+| tech-docs-writer | `documentation_iteration` | `documentation_complete: true` + `forced: true` (Known Gaps section) |
+| devops-infrastructure-engineer | `infrastructure_review_iteration` (code-reviewer's counter) | `deployment_complete: true` + `infrastructure_code_needs_review: false` + `forced: true` |
+| project-manager | `documentation_iteration` | `workflow_complete: true` — Phase 6 "FINAL ITERATION" rule → Phase 7 terminal result (T_PM_COMPLETE) |
+
+This is what makes the `forced: true` variants (defined in each agent's Result Format) actually reachable. Without this injection, an agent on its 4th run would not know it's forced and might emit a FAIL verdict or a revision request, which would then be laundered into a pass via the counter guard with no `forced` marker.
 
 ### Blocked results (`blocked: true`)
 

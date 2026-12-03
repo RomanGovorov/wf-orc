@@ -56,7 +56,8 @@ User Request
   - `code_review_iteration`, `test_fix_review_iteration`, `perf_fix_review_iteration`, `infrastructure_review_iteration`
   - `security_verification_iteration`, `ui_verification_iteration`, `data_verification_iteration`
   - `test_iteration`, `performance_iteration`, `documentation_iteration`
-- **Counter resets** (`counter_reset_rules` in workflow.yaml): when T45a/T45b fire (workflow advances into the test+perf phase), reset `code_review_iteration`, `test_fix_review_iteration`, `perf_fix_review_iteration` to 0. Strict order: evaluate conditions FIRST → fire → reset → launch. NEVER reset `test_iteration`, `performance_iteration`, `infrastructure_review_iteration`.
+- **Counter increments** (`increment_on` per counter in `iteration_counters`, workflow.yaml): increment exactly once per fix cycle — when the enumerated `increment_on` transition fires (AFTER evaluating the result, BEFORE launching its target). Entry/paired transitions (T_CODE_TO_*, T_DEVOPS_REVIEW, T34, T70) do NOT increment. `documentation_iteration` lists two disjoint triggers (T70_REV, T70_RETRY) — exactly one fires per tech-docs-writer re-launch.
+- **Counter resets** (`counter_reset_rules` in workflow.yaml): when T45a/T45b fire (standard) OR T_EXPRESS_TEST fires (express equivalent) — workflow advances from application code review into the test phase — reset `code_review_iteration`, `test_fix_review_iteration`, `perf_fix_review_iteration` to 0. Strict order: evaluate conditions FIRST → fire → reset → launch. NEVER reset `test_iteration`, `performance_iteration`, `infrastructure_review_iteration`.
 
 - Track workflow state: which agents have run, current phase, collected artifacts
 
@@ -151,22 +152,37 @@ if (agentResult.blocked) {
 
 #### 4. Evaluate Transitions
 
-**Only after verifying agent status and parsing result:**
+**Only after verifying agent status and parsing result.** The authoritative rules live in the workflow.yaml header — CONDITION EVALUATION RULES (state merge), TRANSITION PRIORITY (M3, ADR-005) and CATCH-ALL COVERAGE (M2, ADR-004). The pseudocode below implements them; on any conflict, workflow.yaml wins.
 
 ```javascript
-// Find matching transition
-const currentAgent = "project-manager";
-const transitions = workflow_yaml.transitions.filter(t => t.from === currentAgent);
+// 1. Collect ALL outgoing transitions of the current agent
+const candidates = workflow_yaml.transitions.filter(t => t.from === currentAgent);
 
-for (const transition of transitions) {
-  if (evaluate_condition(transition.condition, agentResult)) {
-    // Launch next agent
-    const nextAgent = transition.to;
-    await agent(subagent_type=nextAgent, prompt="...");
-    break;
-  }
-}
+// 2. Context scoping FIRST — incoming transition decides the evaluation set:
+//    code-reviewer: application (T34/T_CODE_TO_*/T_*_PASS) → T43*/T45a/b/T_EXPRESS_TEST only;
+//                   infrastructure (T_DEVOPS_REVIEW) → T_DEVOPS_REVIEW_* only.
+//    auditors: Phase 1 (incoming T12a/b/c) → T23a/b/c; Phase 2 (incoming T_CODE_TO_SEC/UI/DATA) → T_*_VERIFY/PASS.
+//    PM: entry launch → backlog routing; incoming T70 → doc-review routing (see workflow.yaml notes).
+const scoped = apply_context_scoping(candidates, incomingTransition);
+
+// 3. Evaluate against result flags MERGED with derived flags (no_fix_flags_present,
+//    all_audits_complete) and workflow state (express_lane) — see derived_conditions fragment.
+const matched = scoped.filter(t => evaluate_condition(t.condition, mergedFlags, counters));
+
+// 4. Contract-violating multi-match → apply documented priorities (workflow.yaml KEY RULES):
+//    terminal > routing; loop > forward at iter<3; parallel_start sets stay together.
+const selected = apply_priorities(matched);   // e.g. T43_TEST > T43_PERF > T43 > T45a/b
+
+// 5. Launch the FULL selected set — no first-match break.
+//    parallel_start (T45a+T45b) → launch ALL targets together (background), join before devops.
+for (const t of selected) launch(t.to, buildPrompt(t));
+
+// If matched is EMPTY → documented fallbacks: BLOCKED-RESULT catch-all (workflow.yaml),
+// CR flagless→code_review_pass, BA P2 task_type inference, PM T_PM_FORCE_TERMINATE,
+// TDW T70_RETRY, CTE/PA/Phase-2 NOT-clauses, AP catch-all. Never dead-end.
 ```
+
+A contract-conformant result fires exactly ONE transition (or the documented parallel set). Priorities are decisive only on contract violations and MUST be logged.
 
 ### Common Mistakes to Avoid
 
@@ -213,8 +229,8 @@ async function launchAgentWithRetry(agentType, prompt, maxRetries = 3) {
         };
       }
       
-      // Exponential backoff
-      await sleep(1000 * attempt);
+      // Exponential backoff: 1s, 2s, 4s
+      await sleep(1000 * 2 ** (attempt - 1));
     }
   }
 }
@@ -247,14 +263,14 @@ tail -20 ~/.qwen/projects/<project-hash>/subagents/<session-id>/agent-<type>-<ca
 - Background agents report via completion notifications
 - Multiple Agent calls in one message run concurrently
 - Wait for BOTH completion notifications before proceeding (for parallel branches)
-- Use `list_agents` to check status
+- Agent status and result arrive in the completion notification itself — wait for it before evaluating transitions (see Step 2); there is no roster to poll
 
 ### Summary Checklist
 
 Before interpreting agent result:
 
 - [ ] Agent launched successfully (no tool error)
-- [ ] Agent status checked via `list_agents`
+- [ ] Agent status verified (Qwen Code: `list_agents` roster; Claude Code: completion notification)
 - [ ] Agent status is "completed" (not "running" or "failed")
 - [ ] Agent result parsed from JSON
 - [ ] Required fields present (`status`, `artifacts`, flags)
