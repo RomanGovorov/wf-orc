@@ -8,6 +8,14 @@ Guards against the regression classes found by the 2026-12-03 diagnostic:
   L3     version drift across manifests / test templates
   plus   generation idempotency and workflow.yaml DSL integrity.
 
+TSK-012/013/014 (wave 2/3) added the routing truth tables (checks 9-14), the
+flag_registry and the flat verbatim header mirror. TSK-016 (finding L2, ADR-006
+D7b-e) adds: the flag-contract linter (forward + reverse coverage, check 15),
+bidirectional header exact-text sync (check 16), the BA string-literal truth
+table + parser differential sanity (check 17), and a STRICT unknown-identifier
+resolver wired into every truth table / sweep (unknown flags raise, never
+silently evaluate to False).
+
 Usage:
     python3 tests/test_smoke.py [--root PATH]
 
@@ -297,7 +305,8 @@ def check_workflow_structure(root):
 # identifiers (result flags, default False) and documentation_iteration
 # (numeric, from simulated workflow state). No eval() of raw strings.
 
-_TOKEN_RE = re.compile(r"\s*(<=|>=|==|!=|<|>|\(|\)|\d+|[A-Za-z_][A-Za-z0-9_]*)")
+_TOKEN_RE = re.compile(
+    r"\s*(<=|>=|==|!=|<|>|\(|\)|\d+|\"[^\"]*\"|[A-Za-z_][A-Za-z0-9_]*)")
 _COMPARISONS = {
     "<": lambda a, b: a < b,
     ">": lambda a, b: a > b,
@@ -384,6 +393,8 @@ class _ConditionParser:
             return value
         if token.isdigit():
             return int(token)
+        if token.startswith('"'):
+            return token[1:-1]          # string literal (BA task_type, TSK-016)
         if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", token):
             if token in ("AND", "OR", "NOT"):
                 raise ValueError(f"misplaced keyword {token!r}")
@@ -391,14 +402,21 @@ class _ConditionParser:
         raise ValueError(f"unexpected token {token!r}")
 
 
-def evaluate_condition(condition, flags, doc_iter=0, counters=None):
+def evaluate_condition(condition, flags, doc_iter=0, counters=None, universe=None):
     """Evaluate a condition string against result flags + simulated workflow state.
 
     Backwards-compatible with the original PM signature (condition, flags, doc_iter).
     `counters` (optional) supplies the FULL iteration-counter dict (all 10 names from
     workflow.yaml iteration_counters); it takes precedence over `doc_iter` for
-    documentation_iteration. Flags absent from the row default to False — the
-    strict unknown-identifier resolver is TSK-016's flag-contract linter.
+    documentation_iteration. Flags absent from the row default to False.
+
+    `universe` (optional, TSK-016 strict resolver): the declared flag universe
+    (iteration_counters + flag_registry + agent result contracts). When supplied,
+    an identifier OUTSIDE the universe raises ValueError — a typo or unregistered
+    flag becomes a loud failure, never a silent False. Within the universe,
+    absent-from-row flags still default to False. Flag values are returned raw
+    (not bool-coerced) so string-literal comparisons (BA `task_type == "full"`)
+    work; boolean semantics are unchanged for bool-valued flags.
     """
     counters = counters or {}
 
@@ -407,20 +425,86 @@ def evaluate_condition(condition, flags, doc_iter=0, counters=None):
             return counters[name]
         if name == "documentation_iteration":
             return doc_iter
-        return bool(flags.get(name, False))
+        if universe is not None and name not in universe:
+            raise ValueError(
+                f"unknown identifier {name!r} in condition {condition!r} — "
+                "outside the declared flag universe (iteration_counters + "
+                "flag_registry + agent contracts); typo or unregistered flag "
+                "(TSK-016 strict resolver)")
+        return flags.get(name, False)
 
     return bool(_ConditionParser(_tokenize(condition), resolve).parse())
 
 
 def condition_identifiers(condition):
-    """Identifier vocabulary of a condition (keywords excluded).
+    """Identifier vocabulary of a condition (keywords + string literals excluded).
 
-    Regex-based on purpose: it also works for the BA string-literal conditions
-    (`task_type = "full"`) that the recursive-descent parser cannot tokenize yet
-    (string-literal support + `==` unification land in TSK-013/TSK-016).
+    String literals ("full", "research" in the BA conditions) are stripped before
+    extraction — their contents are values, not flag identifiers (TSK-016).
     """
-    return {tok for tok in re.findall(r"[A-Za-z_][A-Za-z0-9_]*", condition)
+    stripped = re.sub(r"\"[^\"]*\"", " ", condition)
+    return {tok for tok in re.findall(r"[A-Za-z_][A-Za-z0-9_]*", stripped)
             if tok not in ("AND", "OR", "NOT")}
+
+
+# ---------------------------------------------------------------------------
+# Agent result contracts + declared flag universe (TSK-016, ADR-006 D7b)
+# ---------------------------------------------------------------------------
+# Universal result-envelope keys — present in every agent result, never routing
+# flags. PAYLOAD_FIELDS are documented non-routing payload fields of specific
+# agents (PM task payloads; BA interview/artifact-path payloads; CR diagnostic
+# payload) — excluded from reverse routing-coverage exactly like the envelope.
+RESULT_ENVELOPE = {"status", "artifacts", "content", "needs_user_input",
+                   "questions", "interview_round"}
+PAYLOAD_FIELDS = {"tasks", "task_ids", "tasks_closed",            # project-manager
+                  "paths", "partial_artifacts",                   # business-analyst
+                  "root_cause", "recommendations"}                # code-reviewer (diagnose)
+
+_IDENTIFIER_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+_JSON_BLOCK_RE = re.compile(r"```json\n(.*?)```", re.DOTALL)
+
+
+def agent_contract(root, agent):
+    """Result contract of agents/<agent>.md: (json_keys, backtick_ids, bad_blocks).
+
+    json_keys  — top-level keys of every fenced ```json result example (the
+                 machine-readable Result Format variants, incl. forced/blocked).
+    backtick_ids — backticked bare-identifier tokens anywhere in the file
+                 (flags documented in prose/tables, e.g. the CI Transition
+                 Mapping table). bad_blocks — json blocks that fail to parse
+                 (a contract that is not machine-readable is itself a finding).
+    """
+    text = read_text(root, f"agents/{agent}.md")
+    keys, bad = set(), []
+    for i, block in enumerate(_JSON_BLOCK_RE.findall(text), 1):
+        try:
+            data = json.loads(block)
+        except ValueError as exc:
+            bad.append(f"agents/{agent}.md json block #{i}: {exc}")
+            continue
+        if isinstance(data, dict):
+            keys |= set(data)
+    backticks = {tok for tok in re.findall(r"`([^`\n]+)`", text)
+                 if _IDENTIFIER_RE.fullmatch(tok)}
+    return keys, backticks, bad
+
+
+def flag_universe(root, workflow):
+    """Declared flag universe for the strict resolver (TSK-016).
+
+    iteration_counters keys + flag_registry (derived / workflow_state /
+    informational) + every agent's result-contract identifiers. The forward
+    linter guarantees every condition identifier lives inside this universe;
+    the strict resolver raises for anything outside it.
+    """
+    universe = set(workflow.get("iteration_counters", {}))
+    registry = workflow.get("flag_registry") or {}
+    for category in ("derived", "workflow_state", "informational"):
+        universe |= set(registry.get(category) or {})
+    for agent in sorted({t["from"] for t in workflow.get("transitions", [])}):
+        keys, backticks, _bad = agent_contract(root, agent)
+        universe |= keys | backticks
+    return universe
 
 
 # Truth table from implementation-plan.md section 5.2 (rows 1-8).
@@ -441,6 +525,7 @@ PM_TRUTH_TABLE = [
 def check_pm_contract(root):
     errors = []
     workflow = load_workflow(root)
+    universe = flag_universe(root, workflow)
     pm_transitions = [t for t in workflow.get("transitions", [])
                       if t["from"] == "project-manager"]
     if not pm_transitions:
@@ -453,7 +538,7 @@ def check_pm_contract(root):
                 errors.append(f"{t['id']}: PM transition has no condition")
                 continue
             try:
-                if evaluate_condition(condition, flags, doc_iter):
+                if evaluate_condition(condition, flags, doc_iter, universe=universe):
                     fired.append(t["id"])
             except ValueError as exc:
                 errors.append(f"{t['id']}: cannot evaluate condition: {exc}")
@@ -512,14 +597,15 @@ def scoped_transitions(workflow, agent, context):
     return out
 
 
-def matched_ids(transitions, flags, counters):
+def matched_ids(transitions, flags, counters, universe=None):
     fired = []
     for t in transitions:
         condition = t.get("condition")
         if not condition:
             raise ValueError(f"{t['id']}: transition has no condition")
         if evaluate_condition(condition, flags,
-                              counters.get("documentation_iteration", 0), counters):
+                              counters.get("documentation_iteration", 0), counters,
+                              universe):
             fired.append(t["id"])
     return fired
 
@@ -568,10 +654,10 @@ def apply_priorities(agent, matched, counters, context):
     return matched
 
 
-def simulate(workflow, agent, flags, counters, context=None):
+def simulate(workflow, agent, flags, counters, context=None, universe=None):
     """Return (matched, selected) for one simulated agent result."""
     transitions = scoped_transitions(workflow, agent, context)
-    matched = matched_ids(transitions, flags, counters)
+    matched = matched_ids(transitions, flags, counters, universe)
     return matched, apply_priorities(agent, matched, counters, context)
 
 
@@ -613,6 +699,7 @@ PHASE2_DOMAINS = [
 def check_phase2_auditor_contract(root):
     errors = []
     workflow = load_workflow(root)
+    universe = flag_universe(root, workflow)
     rows = 0
     for agent, findings_flag, pass_flag, counter, verify_id, pass_id in PHASE2_DOMAINS:
         combos = [(f, p) for f in (False, True) for p in (False, True)]
@@ -622,7 +709,8 @@ def check_phase2_auditor_contract(root):
                 flags = {} if combo is None else {findings_flag: combo[0], pass_flag: combo[1]}
                 findings = bool(flags.get(findings_flag, False))
                 counters = base_counters(workflow, **{counter: it})
-                matched, selected = simulate(workflow, agent, flags, counters, "phase2")
+                matched, selected = simulate(workflow, agent, flags, counters,
+                                             "phase2", universe)
                 rows += 1
                 expected = verify_id if (findings and it < 3) else pass_id
                 if not matched:
@@ -655,6 +743,7 @@ def check_phase2_auditor_contract(root):
 def check_cte_pa_contract(root):
     errors = []
     workflow = load_workflow(root)
+    universe = flag_universe(root, workflow)
     rows = 0
     for express in (False, True):
         for bugs in (False, True):
@@ -664,7 +753,8 @@ def check_cte_pa_contract(root):
                              "express_lane": express}
                     counters = base_counters(workflow, test_iteration=it)
                     matched, selected = simulate(
-                        workflow, "comprehensive-test-engineer", flags, counters)
+                        workflow, "comprehensive-test-engineer", flags, counters,
+                        universe=universe)
                     rows += 1
                     if bugs and it < 3:
                         expected = ["T51_3"]
@@ -685,7 +775,8 @@ def check_cte_pa_contract(root):
             for it in range(4):
                 flags = {"bottlenecks_found": bottlenecks, "performance_pass": perf_pass}
                 counters = base_counters(workflow, performance_iteration=it)
-                matched, selected = simulate(workflow, "performance-analyst", flags, counters)
+                matched, selected = simulate(workflow, "performance-analyst", flags,
+                                             counters, universe=universe)
                 rows += 1
                 expected = ["T52_3"] if (bottlenecks and it < 3) else ["T52_6"]
                 if not matched:
@@ -719,6 +810,7 @@ def ap_catch_all(audits_pending, deployment_only):
 def check_ap_routing(root):
     errors = []
     workflow = load_workflow(root)
+    universe = flag_universe(root, workflow)
     text = read_text(root, "workflow.yaml")
     sec, ui, data = "security_requirements_exist", "ui_needed", "data_design_needed"
     none_needed = "no_specialized_audits_needed"
@@ -755,7 +847,8 @@ def check_ap_routing(root):
     for label, flags, all_complete, pending, dep_only, expected in cases:
         merged = dict(flags, all_audits_complete=all_complete)
         counters = base_counters(workflow)
-        matched, selected = simulate(workflow, "architecture-planner", merged, counters)
+        matched, selected = simulate(workflow, "architecture-planner", merged,
+                                     counters, universe=universe)
         if isinstance(expected, list):
             if not matched:
                 errors.append(f"AP ZERO-MATCH [{label}] flags={merged}")
@@ -799,6 +892,7 @@ def check_ap_routing(root):
 def check_pm_priority(root):
     errors = []
     workflow = load_workflow(root)
+    universe = flag_universe(root, workflow)
     # (label, flags, doc_iter, context, expected winner)
     cases = [
         ("entry: backlog + doc_revision", {"backlog_approved": True,
@@ -824,7 +918,8 @@ def check_pm_priority(root):
     ]
     for label, flags, doc_iter, context, expected in cases:
         counters = base_counters(workflow, documentation_iteration=doc_iter)
-        matched, selected = simulate(workflow, "project-manager", flags, counters, context)
+        matched, selected = simulate(workflow, "project-manager", flags, counters,
+                                     context, universe)
         if not matched:
             errors.append(f"PM ZERO-MATCH [{label}] flags={flags} iter={doc_iter}")
         elif selected != expected:
@@ -847,13 +942,14 @@ def check_no_dead_end_sweep(root):
     conditions) over all True/False combos × counter boundary values (0, 3),
     merges DERIVED flags (no_fix_flags_present, all_audits_complete) and applies
     the documented fallbacks (CR flagless→code_review_pass, Phase-1/AP catch-all).
-    business-analyst is excluded from DSL evaluation: its conditions use string
-    literals + single '=' (TSK-013 unifies to '==', TSK-016 adds the parser and
-    BA rows); its no-match exit is the documented protocol P2 fallback, asserted
-    here by text presence.
+    business-analyst is excluded from this boolean sweep: task_type is a STRING
+    enum, not a bool flag — its dedicated truth table (full / research / missing
+    → P2 fallback) lives in check_ba_contract (TSK-016). The P2 fallback note is
+    still asserted here by text presence.
     """
     errors = []
     workflow = load_workflow(root)
+    universe = flag_universe(root, workflow)
     text = read_text(root, "workflow.yaml")
     counters_all = set(workflow.get("iteration_counters", {}))
     derived = {"no_fix_flags_present", "all_audits_complete"}
@@ -903,13 +999,15 @@ def check_no_dead_end_sweep(root):
             if agent == "architecture-planner":
                 # derived audit state: enumerate both completeness values
                 for all_complete in (False, True):
-                    rows += _sweep_ap(errors, workflow, flags, all_complete, counter_names)
+                    rows += _sweep_ap(errors, workflow, flags, all_complete,
+                                      counter_names, universe)
                 continue
             for cvals in range(1 << len(counter_names)):
                 counters = base_counters(workflow)
                 for i, name in enumerate(sorted(counter_names)):
                     counters[name] = 3 if (cvals >> i & 1) else 0
-                rows += _sweep_row(errors, workflow, agent, context, flags, counters)
+                rows += _sweep_row(errors, workflow, agent, context, flags,
+                                   counters, universe)
         total += rows
     # business-analyst: documented P2 fallback (DSL rows land in TSK-016)
     for needle in ("FALLBACK: if a final BA result omits task_type",
@@ -921,15 +1019,30 @@ def check_no_dead_end_sweep(root):
     return errors
 
 
-def _sweep_row(errors, workflow, agent, context, flags, counters):
+def _sweep_row(errors, workflow, agent, context, flags, counters, universe=None):
     row = dict(flags)
-    matched, selected = simulate(workflow, agent, row, counters, context)
+    matched, selected = simulate(workflow, agent, row, counters, context, universe)
+    if agent == "code-reviewer" and context == "application":
+        # KEY RULE 4: parallel_start sets fire TOGETHER — priority never splits
+        # T45a+T45b, and the express variant T_EXPRESS_TEST is disjoint from them
+        # (NOT express_lane vs express_lane). A weakened T45a/T45b condition that
+        # still leaves its twin firing breaks the pair — caught here (TSK-016).
+        pair = {"T45a", "T45b"} & set(matched)
+        if pair and pair != {"T45a", "T45b"}:
+            errors.append(
+                f"PARALLEL-SET SPLIT code-reviewer/application flags={row}: "
+                f"T45a/T45b must fire together, matched={matched}")
+        if "T_EXPRESS_TEST" in matched and pair:
+            errors.append(
+                f"EXPRESS/STANDARD OVERLAP code-reviewer/application flags={row}: "
+                f"T_EXPRESS_TEST fired alongside {sorted(pair)}, matched={matched}")
     if not matched:
         # Documented no-match exits (workflow.yaml CATCH-ALL / fallback notes).
         if agent == "code-reviewer" and context == "application" and not any(
                 v for k, v in row.items() if k != "express_lane"):
             row["code_review_pass"] = True   # flagless → code_review_pass fallback
-            matched, selected = simulate(workflow, agent, row, counters, context)
+            matched, selected = simulate(workflow, agent, row, counters,
+                                         context, universe)
         elif agent in ("security-auditor", "ui-ux-accessibility-specialist",
                        "data-engineering-architect") and context == "phase1":
             selected = ["T23a" if agent == "security-auditor" else
@@ -943,10 +1056,11 @@ def _sweep_row(errors, workflow, agent, context, flags, counters):
     return 1
 
 
-def _sweep_ap(errors, workflow, flags, all_complete, counter_names):
+def _sweep_ap(errors, workflow, flags, all_complete, counter_names, universe=None):
     merged = dict(flags, all_audits_complete=all_complete)
     counters = base_counters(workflow)
-    matched, selected = simulate(workflow, "architecture-planner", merged, counters)
+    matched, selected = simulate(workflow, "architecture-planner", merged, counters,
+                                 universe=universe)
     if not matched:
         pending = any(merged.get(f) for f in
                       ("security_requirements_exist", "ui_needed", "data_design_needed")) \
@@ -1062,6 +1176,195 @@ def check_priority_notes_and_registry(root):
 
 
 # ---------------------------------------------------------------------------
+# Check 15: flag-contract linter — forward + reverse coverage (TSK-016, L2, D7b)
+# ---------------------------------------------------------------------------
+
+def check_flag_contract(root):
+    """FORWARD: every condition identifier must be a counter name, a registry
+    derived/workflow_state flag, or present in the SOURCE agent's result contract
+    (agents/<from>.md: fenced ```json top-level keys + backticked identifier tokens).
+    REVERSE: every emitted routing flag (agent json keys minus the universal result
+    envelope and documented payload fields) must be consumed by >=1 transition
+    condition OR registered in flag_registry.informational (catches L5-class orphans).
+    """
+    errors = []
+    workflow = load_workflow(root)
+    text = read_text(root, "workflow.yaml")
+    counters = set(workflow.get("iteration_counters", {}))
+    registry = workflow.get("flag_registry") or {}
+    derived = set(registry.get("derived") or {})
+    state = set(registry.get("workflow_state") or {})
+    informational = set(registry.get("informational") or {})
+    transitions = workflow.get("transitions", [])
+
+    line_of = {}
+    for n, line in enumerate(text.split("\n"), 1):
+        match = re.match(r"- id: (T\w+)\s*$", line)
+        if match:
+            line_of[match.group(1)] = n
+
+    contracts = {}
+    for agent in sorted({t["from"] for t in transitions}):
+        keys, backticks, bad = agent_contract(root, agent)
+        errors.extend(bad)
+        contracts[agent] = (keys, backticks)
+
+    # FORWARD — condition identifiers vs the source agent's declared vocabulary.
+    consumed = set()
+    for t in transitions:
+        ids = condition_identifiers(t["condition"])
+        consumed |= ids
+        keys, backticks = contracts.get(t["from"], (set(), set()))
+        allowed = counters | derived | state | keys | backticks
+        for name in sorted(ids - allowed):
+            errors.append(
+                f"workflow.yaml:{line_of.get(t['id'], '?')}: {t['id']} condition "
+                f"identifier {name!r} is not an iteration_counter, a flag_registry "
+                f"derived/workflow_state flag, nor part of agents/{t['from']}.md's "
+                "result contract (forward flag-contract orphan)")
+
+    # REVERSE — emitted routing flags vs consuming conditions / informational registry.
+    emitted_total = 0
+    for agent, (keys, _backticks) in sorted(contracts.items()):
+        emitted = keys - RESULT_ENVELOPE - PAYLOAD_FIELDS
+        emitted_total += len(emitted)
+        for name in sorted(emitted - consumed - informational):
+            errors.append(
+                f"agents/{agent}.md: emitted result key {name!r} is consumed by no "
+                "transition condition and not registered in flag_registry.informational "
+                "(reverse-coverage orphan — L5 class)")
+    print(f"    info: flag-contract linter — {len(transitions)} conditions forward-checked "
+          f"({len(consumed)} identifiers); {emitted_total} emitted routing flags "
+          f"reverse-checked across {len(contracts)} agents")
+    return errors
+
+
+# ---------------------------------------------------------------------------
+# Check 16: header mirror exact-text sync, BOTH directions (TSK-016, L2, D7c)
+# ---------------------------------------------------------------------------
+
+MIRROR_LINE_RE = re.compile(r"^# (T\w+) \| (\S+) → (\S+) \| (.*)$", re.M)
+
+
+def check_header_mirror_sync(root):
+    """The flat header CONDITION EVALUATION MAP must mirror transitions[] exactly:
+    same ID set, same from/to, whitespace-normalized VERBATIM condition text —
+    compared in both directions. Any YAML condition drift without a header update
+    (or a stale/extra mirror line) FAILs here (the audit's uncaught mutation)."""
+    errors = []
+    text = read_text(root, "workflow.yaml")
+    workflow = yaml.safe_load(text)
+    if "\nagents:" not in text:
+        return ["cannot locate header region (no '\\nagents:' boundary in workflow.yaml)"]
+    header = text.split("\nagents:", 1)[0]
+    mirror = {}
+    for match in MIRROR_LINE_RE.finditer(header):
+        tid, src, dst, cond = match.groups()
+        if tid in mirror:
+            errors.append(f"header mirror: duplicate line for {tid}")
+        mirror[tid] = (src, dst, " ".join(cond.split()))
+    yaml_map = {t["id"]: (t["from"], t["to"], " ".join(t["condition"].split()))
+                for t in workflow.get("transitions", [])}
+    for tid in sorted(set(yaml_map) - set(mirror)):
+        errors.append(f"{tid}: YAML transition missing from header mirror "
+                      "(CONDITION EVALUATION MAP)")
+    for tid in sorted(set(mirror) - set(yaml_map)):
+        errors.append(f"{tid}: header mirror line has no matching YAML transition")
+    for tid in sorted(set(mirror) & set(yaml_map)):
+        m_src, m_dst, m_cond = mirror[tid]
+        y_src, y_dst, y_cond = yaml_map[tid]
+        if m_src != y_src:
+            errors.append(f"{tid}: mirror 'from' {m_src!r} != YAML {y_src!r}")
+        if m_dst != y_dst:
+            errors.append(f"{tid}: mirror 'to' {m_dst!r} != YAML {y_dst!r}")
+        if m_cond != y_cond:
+            errors.append(f"{tid}: header mirror condition-text drift — "
+                          f"mirror: {m_cond!r} / YAML: {y_cond!r}")
+    print(f"    info: header mirror sync — {len(mirror)} mirror lines vs "
+          f"{len(yaml_map)} YAML transitions compared both directions "
+          "(id + from + to + normalized condition text)")
+    return errors
+
+
+# ---------------------------------------------------------------------------
+# Check 17: BA truth table + string-literal parser sanity (TSK-016, L2, D7d)
+# ---------------------------------------------------------------------------
+
+def check_ba_contract(root):
+    """BA routes solely on the task_type STRING enum (TSK-013 unified to '=='):
+    "full" → T_BA_EXIT only; "research" → T_BA_RESEARCH only; absent → zero DSL
+    matches + the documented protocol-P2 fallback. Also guards the parser's
+    NOT/AND/OR priorities (differential sanity) and the strict resolver."""
+    errors = []
+    workflow = load_workflow(root)
+    universe = flag_universe(root, workflow)
+    text = read_text(root, "workflow.yaml")
+    ba_transitions = [t for t in workflow.get("transitions", [])
+                      if t["from"] == "business-analyst"]
+    if not ba_transitions:
+        return ["no outgoing transitions found for business-analyst"]
+    counters = base_counters(workflow)
+    for flags, expected in (({"task_type": "full"}, ["T_BA_EXIT"]),
+                            ({"task_type": "research"}, ["T_BA_RESEARCH"])):
+        matched, selected = simulate(workflow, "business-analyst", flags, counters,
+                                     universe=universe)
+        if matched != expected or selected != expected:
+            errors.append(f"BA flags={flags}: matched={matched}, selected={selected}, "
+                          f"expected {expected}")
+    # Missing task_type: no DSL row may fire; the P2 fallback must stay documented.
+    matched, _selected = simulate(workflow, "business-analyst", {}, counters,
+                                  universe=universe)
+    if matched:
+        errors.append(f"BA missing task_type must fire no DSL transition "
+                      f"(P2 fallback handles it), got {matched}")
+    for needle in ("FALLBACK: if a final BA result omits task_type",
+                   "infer it from the invoking command"):
+        if needle not in text:
+            errors.append(f"BA P2 fallback documentation missing: {needle!r}")
+
+    # Differential sanity: NOT > AND > OR priorities, parentheses, comparisons and
+    # string literals must keep their documented semantics (synthetic identifiers,
+    # lenient resolver — the strict universe is exercised by the real checks above).
+    sanity = [
+        ("a OR b AND c", {"a": False, "b": True, "c": False}, False),
+        ("a OR b AND c", {"a": True, "b": False, "c": False}, True),
+        ("NOT a AND b", {"a": True, "b": True}, False),
+        ("NOT a AND b", {"a": False, "b": True}, True),
+        ("NOT (a AND b)", {"a": True, "b": False}, True),
+        ("a AND b OR c", {"a": True, "b": False, "c": True}, True),
+        ("a AND b OR c", {"a": False, "b": False, "c": False}, False),
+        ('task_type == "full"', {"task_type": "full"}, True),
+        ('task_type == "full"', {"task_type": "research"}, False),
+        ('task_type != "full"', {"task_type": "research"}, True),
+    ]
+    for condition, flags, expected in sanity:
+        got = evaluate_condition(condition, flags)
+        if got is not expected:
+            errors.append(f"parser sanity {condition!r} flags={flags}: "
+                          f"got {got}, expected {expected}")
+    if evaluate_condition("n >= 3", {}, counters={"n": 3}) is not True:
+        errors.append("parser sanity: counter comparison n >= 3 broken")
+    if evaluate_condition("n < 3", {}, counters={"n": 3}) is not False:
+        errors.append("parser sanity: counter comparison n < 3 broken")
+    # Single '=' is NOT part of the DSL (TSK-013 unified everything to '==').
+    try:
+        evaluate_condition('task_type = "full"', {"task_type": "full"})
+        errors.append("single '=' unexpectedly accepted — DSL requires '==' (L1)")
+    except ValueError:
+        pass
+    # Strict resolver: an identifier outside the declared universe must RAISE.
+    try:
+        evaluate_condition("bogus_unknown_flag", {}, universe={"tests_pass"})
+        errors.append("strict resolver did not raise for an unknown identifier")
+    except ValueError:
+        pass
+    print("    info: BA truth table — 3 rows (full / research / missing→P2 fallback); "
+          f"{len(sanity)} parser-sanity expressions + single-'=' rejection + "
+          "strict-resolver raise verified")
+    return errors
+
+
+# ---------------------------------------------------------------------------
 # Check 8: cross-surface counts (agents/skills vs filesystem and README)
 # ---------------------------------------------------------------------------
 
@@ -1113,6 +1416,9 @@ CHECKS = [
     ("no-dead-end sweep: all agents/contexts, exhaustive combos", check_no_dead_end_sweep),
     ("priority notes + flag_registry integrity (ADR-005/006)",
      check_priority_notes_and_registry),
+    ("flag-contract linter: forward + reverse coverage (L2)", check_flag_contract),
+    ("header mirror exact-text sync, both directions (L2)", check_header_mirror_sync),
+    ("BA truth table + string-literal parser sanity (L2)", check_ba_contract),
 ]
 
 
@@ -1195,6 +1501,18 @@ def test_no_dead_end_sweep():
 
 def test_priority_notes_and_flag_registry():
     assert not check_priority_notes_and_registry(DEFAULT_ROOT)
+
+
+def test_flag_contract_linter():
+    assert not check_flag_contract(DEFAULT_ROOT)
+
+
+def test_header_mirror_sync():
+    assert not check_header_mirror_sync(DEFAULT_ROOT)
+
+
+def test_ba_routing_contract():
+    assert not check_ba_contract(DEFAULT_ROOT)
 
 
 if __name__ == "__main__":

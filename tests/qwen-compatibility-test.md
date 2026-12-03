@@ -55,9 +55,9 @@
 - [ ] **deployment_only routing:** data agent returns `deployment_only: true` → T23c to architecture-planner → aggregation → T_AGG_TO_DEVOPS → devops (T13 does NOT fire); no dead-end when security/UI audits ran in parallel
 
 ### 6. Artifacts
-- [ ] All agents create expected artifacts (incl. `docs/testing/coverage-report.md`)
+- [ ] All agents create expected artifacts (incl. `.wf-orc/artifacts/testing/coverage-report.md`)
 - [ ] Artifacts passed correctly between agents (T_AGG_TO_DEVOPS forwards security/ui findings to devops)
-- [ ] File paths match documentation (docs/...)
+- [ ] File paths match `file_conventions` (final docs → `docs/...`; working reports/findings → `.wf-orc/artifacts/...`)
 - [ ] Diagnostic mode writes `.wf-orc/artifacts/diagnostics/diagnostic-<TSK-ID-or-slug>-<date>.md` (task-scoped name, date `YYYY-MM-DD`)
 
 ### 7. Skills

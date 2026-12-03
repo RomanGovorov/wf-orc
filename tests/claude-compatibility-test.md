@@ -48,8 +48,8 @@
 - [ ] Agent skill tables work with the namespace note (agents invoke `wf-orc:<skill>` exact names)
 
 ### 7. Artifacts
-- [ ] All agents create expected artifacts (incl. `docs/testing/coverage-report.md`)
-- [ ] File paths match documentation (docs/...)
+- [ ] All agents create expected artifacts (incl. `.wf-orc/artifacts/testing/coverage-report.md`)
+- [ ] File paths match `file_conventions` (final docs → `docs/...`; working reports/findings → `.wf-orc/artifacts/...`)
 - [ ] Diagnostic mode writes `.wf-orc/artifacts/diagnostics/diagnostic-<TSK-ID-or-slug>-<date>.md` (task-scoped name, date `YYYY-MM-DD`)
 
 ## Results Summary
