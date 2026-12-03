@@ -8,6 +8,7 @@ docs/*
 !docs/reference/**
 __pycache__/
 .env
+tasks/
 
 # Working artifacts from wf-orc agents (reviews, test reports, bug reports, findings, implementation reports)
 # Final documentation stays in docs/ — only working artifacts go here
