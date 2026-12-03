@@ -155,6 +155,18 @@ def resolve_includes(content, max_depth=5):
     """
     def replace_include(match):
         fragment_path = match.group(1)
+        # L10 guard: validate BEFORE joining. pathlib's `/` operator silently
+        # discards the left side for absolute paths, and `..` components can
+        # escape templates/. Reject both with a loud error naming the directive.
+        parts = Path(fragment_path)
+        if parts.is_absolute() or ".." in parts.parts:
+            msg = (
+                f"Unsafe INCLUDE directive: {{{{INCLUDE:{fragment_path}}}}} — "
+                "absolute paths and '..' components are not allowed "
+                "(fragment must stay inside templates/)"
+            )
+            print(f"Error: {msg}")
+            raise ValueError(msg)
         full_path = TEMPLATES_DIR / fragment_path
         if full_path.exists():
             # Strip trailing whitespace but preserve one newline for markdown spacing
@@ -348,13 +360,15 @@ AUTO_GENERATED_HEADER = "<!-- AUTO-GENERATED from templates — DO NOT EDIT manu
 # Qwen parseMarkdownCommand requires frontmatter at byte 0 (/^---\n/).
 # Insert the AUTO-GENERATED comment AFTER the frontmatter block when present;
 # prepend it for files without frontmatter (GEMINI.md/AGENTS.md context files).
-FRONTMATTER_RE = re.compile(r"\A---\n.*?\n---(?=\n|$)", re.DOTALL)
+# L10: tolerate CRLF line endings (\r?\n) so a CRLF template still keeps its
+# frontmatter at byte 0 instead of getting the comment prepended before it.
+FRONTMATTER_RE = re.compile(r"\A---\r?\n.*?\r?\n---(?=\r?\n|$)", re.DOTALL)
 
 
 def insert_auto_generated_header(content):
     m = FRONTMATTER_RE.match(content)
     if m:
-        rest = content[m.end():].lstrip("\n")
+        rest = content[m.end():].lstrip("\r\n")
         return content[:m.end()] + "\n\n" + AUTO_GENERATED_HEADER + rest
     return AUTO_GENERATED_HEADER + content
 
@@ -492,7 +506,12 @@ def main():
             return 1
 
     # Patch README.md (replace GENERATED marker sections)
-    patch_readme(workflow)
+    # L10: missing markers must produce a clean actionable error, not a traceback.
+    try:
+        patch_readme(workflow)
+    except ValueError as e:
+        print(f"Error: {e}", file=sys.stderr)
+        return 1
 
     print("\nAll files generated successfully!")
     return 0
