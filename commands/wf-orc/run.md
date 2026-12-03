@@ -400,9 +400,9 @@ The workflow ends when `project-manager` returns `workflow_complete: true` (afte
 |---|---|---|---|
 | project-manager | T01 | architecture-planner | `backlog_approved AND NOT express_lane` |
 | project-manager | T01_EXPRESS | code-implementer | `backlog_approved AND express_lane` |
-| project-manager | T70_REV | tech-docs-writer | `documentation_needs_revision AND documentation_iteration < 3` |
+| project-manager | T70_REV | tech-docs-writer | `documentation_needs_revision AND documentation_iteration < 3 AND NOT express_lane` |
 | project-manager | T_PM_COMPLETE | _terminal | `workflow_complete OR documentation_iteration >= 3` |
-| project-manager | T_PM_FORCE_TERMINATE | _terminal | `NOT backlog_approved AND NOT workflow_complete AND NOT documentation_needs_revision AND documentation_iteration < 3` |
+| project-manager | T_PM_FORCE_TERMINATE | _terminal | `NOT backlog_approved AND NOT workflow_complete AND NOT documentation_needs_revision AND documentation_iteration < 3 OR (express_lane AND documentation_needs_revision AND NOT backlog_approved AND NOT workflow_complete AND documentation_iteration < 3)` |
 | architecture-planner | T12a | security-auditor | `security_requirements_exist AND NOT all_audits_complete` |
 | architecture-planner | T12b | ui-ux-accessibility-specialist | `ui_needed AND NOT all_audits_complete` |
 | architecture-planner | T12c | data-engineering-architect | `data_design_needed AND NOT all_audits_complete` |

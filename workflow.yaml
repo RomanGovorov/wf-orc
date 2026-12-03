@@ -24,14 +24,24 @@ version: "0.6.6"
 # 5. If multiple transitions match (parallel_start), launch ALL of them
 #
 # CONDITION EVALUATION RULES (map agent result → transition condition):
+# Conditions are evaluated against the agent's result flags MERGED with:
+#   - DERIVED flags computed by the orchestrator from workflow state
+#     (no_fix_flags_present, all_audits_complete — see flag_registry.derived);
+#   - WORKFLOW-STATE flags that persist across agents (L3): express_lane is emitted
+#     by project-manager ONCE at T01_EXPRESS (see its note), persists in orchestrator
+#     state for the rest of the run, and is MERGED into the evaluation of T45a/T45b
+#     and T_EXPRESS_TEST (code-reviewer), T51_6 and T_EXPRESS_DONE
+#     (comprehensive-test-engineer), and the PM doc-review transitions T70_REV /
+#     T_PM_FORCE_TERMINATE — even though those agents never echo the flag themselves.
+#     See flag_registry.workflow_state (machine-readable merge rule).
 #
 # CONDITION EVALUATION MAP (exact mirror of transitions[].condition — smoke-enforced):
 # One line per transition: # <ID> | <from> → <to> | <condition VERBATIM>.
 # The condition text below is a byte-exact copy of the YAML condition (whitespace
 # normalized only). Any YAML condition change MUST update its mirror line — the
 # smoke header-sync check compares both directions (TSK-016).
-# T_BA_EXIT | business-analyst → project-manager | task_type = "full"
-# T_BA_RESEARCH | business-analyst → architecture-planner | task_type = "research"
+# T_BA_EXIT | business-analyst → project-manager | task_type == "full"
+# T_BA_RESEARCH | business-analyst → architecture-planner | task_type == "research"
 # T01 | project-manager → architecture-planner | backlog_approved AND NOT express_lane
 # T01_EXPRESS | project-manager → code-implementer | backlog_approved AND express_lane
 # T12a | architecture-planner → security-auditor | security_requirements_exist AND NOT all_audits_complete
@@ -57,9 +67,9 @@ version: "0.6.6"
 # T67 | devops-infrastructure-engineer → tech-docs-writer | NOT infrastructure_code_needs_review OR infrastructure_review_iteration >= 3
 # T70 | tech-docs-writer → project-manager | documentation_complete OR documentation_iteration >= 3
 # T70_RETRY | tech-docs-writer → tech-docs-writer | NOT documentation_complete AND documentation_iteration < 3
-# T70_REV | project-manager → tech-docs-writer | documentation_needs_revision AND documentation_iteration < 3
+# T70_REV | project-manager → tech-docs-writer | documentation_needs_revision AND documentation_iteration < 3 AND NOT express_lane
 # T_PM_COMPLETE | project-manager → _terminal | workflow_complete OR documentation_iteration >= 3
-# T_PM_FORCE_TERMINATE | project-manager → _terminal | NOT backlog_approved AND NOT workflow_complete AND NOT documentation_needs_revision AND documentation_iteration < 3
+# T_PM_FORCE_TERMINATE | project-manager → _terminal | NOT backlog_approved AND NOT workflow_complete AND NOT documentation_needs_revision AND documentation_iteration < 3 OR (express_lane AND documentation_needs_revision AND NOT backlog_approved AND NOT workflow_complete AND documentation_iteration < 3)
 # T_CODE_TO_SEC | code-implementer → security-auditor | security_fixes_complete
 # T_CODE_TO_UI | code-implementer → ui-ux-accessibility-specialist | ui_fixes_complete
 # T_CODE_TO_DATA | code-implementer → data-engineering-architect | data_fixes_complete
@@ -121,6 +131,7 @@ version: "0.6.6"
 # - Phase 1 aggregation: re-launch architecture-planner for aggregation ONLY after ALL requested
 #   Phase 1 audits have returned (collect every T23a/b/c result first, then aggregate once).
 # - Counter resets: counters reset when the workflow advances past the loop they guard —
+#   T45a/T45b fire (standard) OR T_EXPRESS_TEST fires (express equivalent);
 #   see `counter_reset_rules` at the bottom of this file (RST_APP_REVIEW_ON_T45).
 #
 # TRANSITION PRIORITY (M3, ADR-005 — applies ONLY to contract-violating multi-match):
@@ -150,6 +161,8 @@ version: "0.6.6"
 #     entry launch (no incoming transition) → backlog phase → T01/T01_EXPRESS win;
 #     incoming T70 → doc-review phase → T70_REV wins;
 #     incoming T_EXPRESS_DONE → express final → PM should emit workflow_complete (terminal).
+#     In express, T70_REV is guarded off (NOT express_lane, L4); the express doc-revision
+#     violation falls to the T_PM_FORCE_TERMINATE express clause (no zero-match).
 #
 # CATCH-ALL COVERAGE (M2, ADR-004): every agent has a documented no-match exit — see the
 # BLOCKED-RESULT PROTOCOL CATCH-ALL enumeration above T34. Phase-2 auditors fire
@@ -347,7 +360,7 @@ transitions:
 - id: T_BA_EXIT
   from: business-analyst
   to: project-manager
-  condition: task_type = "full"
+  condition: task_type == "full"
   artifacts:
   - requirements_document
   - technical_specification
@@ -356,7 +369,7 @@ transitions:
 - id: T_BA_RESEARCH
   from: business-analyst
   to: architecture-planner
-  condition: task_type = "research"
+  condition: task_type == "research"
   artifacts:
   - requirements_document
   - cost_estimation
@@ -379,7 +392,10 @@ transitions:
 #   - Incoming T70 (documentation review) → DOC-REVIEW phase: T70_REV wins over
 #     T01/T01_EXPRESS. A stale backlog_approved echo must not restart the pipeline.
 #   - Incoming T_EXPRESS_DONE (express final) → PM should emit workflow_complete
-#     (terminal preference, T_PM_COMPLETE stays highest).
+#     (terminal preference, T_PM_COMPLETE stays highest). In express, T70_REV is
+#     disabled by its NOT express_lane guard (L4) — express routing follows
+#     T01_EXPRESS/terminal transitions only; an express doc-revision violation
+#     lands in the T_PM_FORCE_TERMINATE express clause (completeness pairing).
 # T_PM_COMPLETE / T_PM_FORCE_TERMINATE (terminal) always beat routing transitions.
 # Log the violation. See header TRANSITION PRIORITY rule.
 - id: T01
@@ -930,10 +946,17 @@ transitions:
 # loop. On a both-flags violation (backlog_approved + documentation_needs_revision) the
 # orchestrator picks the winner by incoming transition and logs the contract violation.
 # See the PM CONTEXT + PRIORITY note above T01 and the header TRANSITION PRIORITY rule.
+# EXPRESS GUARD (L4, TSK-013): `AND NOT express_lane` — Express Lane skips
+# tech-docs-writer entirely (see the express_lane process), so a doc-revision request
+# in express is a contract violation, never a routing event. express_lane comes from
+# workflow state (PM emitted it at T01_EXPRESS; see header CONDITION EVALUATION RULES).
+# COMPLETENESS PAIRING: the guarded-off case (express + documentation_needs_revision +
+# iter<3 + no backlog_approved/workflow_complete) is covered by the express clause of
+# T_PM_FORCE_TERMINATE — no new zero-match is introduced (plan §D3, smoke-verified).
 - id: T70_REV
   from: project-manager
   to: tech-docs-writer
-  condition: documentation_needs_revision AND documentation_iteration < 3
+  condition: documentation_needs_revision AND documentation_iteration < 3 AND NOT express_lane
   artifacts:
   - revision_requests
   - feedback_notes
@@ -962,16 +985,26 @@ transitions:
 # requires documentation_needs_revision (and iter<3), T_PM_COMPLETE covers workflow_complete
 # and iter>=3. express_lane is NOT excluded: express-lane finals emit workflow_complete
 # (→ T_PM_COMPLETE); an express-lane flag-less result is a contract violation and lands here.
+# EXPRESS CLAUSE (L4, TSK-013 — PAIRED with the T70_REV `NOT express_lane` guard):
+# the second OR-branch covers express + documentation_needs_revision + iter<3 without
+# backlog_approved/workflow_complete. Express skips tech-docs-writer, so T70_REV is
+# express-guarded; without this clause that combination would be a NEW zero-match.
+# The clause is disjoint from every other PM transition: T01/T01_EXPRESS need
+# backlog_approved, T70_REV needs NOT express_lane, T_PM_COMPLETE needs
+# workflow_complete or iter>=3 (plan §D3 completeness preservation, smoke-verified).
 - id: T_PM_FORCE_TERMINATE
   from: project-manager
   to: _terminal
-  condition: NOT backlog_approved AND NOT workflow_complete AND NOT documentation_needs_revision AND documentation_iteration < 3
+  condition: NOT backlog_approved AND NOT workflow_complete AND NOT documentation_needs_revision AND documentation_iteration < 3 OR (express_lane AND documentation_needs_revision AND NOT backlog_approved AND NOT workflow_complete AND documentation_iteration < 3)
   type: terminal
   process: main_workflow
   note: >
     Fallback: force-terminate when PM returns a result with no routing flags
     (contract violation) at documentation_iteration < 3. Log as protocol error.
     Flag-less results at iter>=3 terminate via T_PM_COMPLETE instead (forced progress).
+    Also covers the express-lane doc-revision violation (express_lane +
+    documentation_needs_revision, iter<3, no backlog_approved/workflow_complete):
+    T70_REV is express-guarded because Express Lane skips tech-docs-writer.
 - id: T_CODE_TO_SEC
   from: code-implementer
   to: security-auditor
@@ -1333,6 +1366,14 @@ processes:
   - code-reviewer
   - devops-infrastructure-engineer  # loops back to code-reviewer if issues remain (max 3x)
 quality_metrics:
+- agent: business-analyst
+  metrics:
+  - name: TZ/context documents complete
+    target: '100%'
+  - name: task_type present in every result
+    target: 'true'
+  - name: Interview state file maintained
+    target: 'true'
 - agent: project-manager
   metrics:
   - name: Backlog items with acceptance criteria
@@ -1724,14 +1765,17 @@ flag_registry:
       emitted_by: project-manager
       emitted_at: T01_EXPRESS
       persists: true
-      merged_into_evaluation_of: [code-reviewer, comprehensive-test-engineer]
+      merged_into_evaluation_of: [code-reviewer, comprehensive-test-engineer, project-manager]
       rule: >
         PM emits express_lane=true once at T01_EXPRESS; the orchestrator keeps it in
         workflow state for the rest of the run and MERGES it into condition evaluation
         of code-reviewer (T45a/T45b/T_EXPRESS_TEST) and comprehensive-test-engineer
         (T51_6/T_EXPRESS_DONE) even though those agents never echo the flag themselves.
         It also selects the PM express route (T01_EXPRESS) and the express final
-        (T_EXPRESS_DONE → project-manager).
+        (T_EXPRESS_DONE → project-manager). For PM doc-review evaluation it disables
+        T70_REV (NOT express_lane guard — express skips tech-docs-writer) and enables
+        the T_PM_FORCE_TERMINATE express clause, which covers the express +
+        documentation_needs_revision + iter<3 violation (completeness pairing, L4).
   informational:
     verification_pass_only:
       emitted_by: code-reviewer
@@ -1750,60 +1794,77 @@ flag_registry:
     diagnostic_complete:
       emitted_by: code-reviewer
       consumed_by: research-diagnose command (workflow end, not a transition)
-# Counter Increment Rules:
-# Counters increment EACH time an agent re-runs for fixes (loop transition fires).
-# Specifically: increment AFTER receiving a loop result (issues_found, bugs_found, etc.)
-# and BEFORE re-launching the fixing agent. The orchestrator tracks all counters.
+# Counter Increment Rules (L7 — unambiguous per-counter enumeration):
+# Increment exactly once per fix cycle — when the enumerated `increment_on` transition
+# fires (AFTER evaluating the result, BEFORE launching its target). Entry/paired
+# transitions (T_CODE_TO_*, T_DEVOPS_REVIEW, T34, T70) do NOT increment.
+# Each fix cycle contains TWO type:loop transitions (e.g. T_CODE_TO_SEC + T_SEC_VERIFY,
+# T_DEVOPS_REVIEW + T_DEVOPS_REVIEW_FAIL); only the enumerated one increments, so the
+# counter advances exactly once per cycle. The orchestrator tracks all counters.
+# DOCUMENTED EXCEPTION — documentation_iteration lists TWO triggers (T70_REV, T70_RETRY):
+# they are disjoint re-launch paths (PM-requested revision vs TDW self-retry fallback);
+# exactly one fires per TDW re-launch. T70_RETRY must increment or its iter>=3 forced
+# exit (T70) would be unreachable. This keeps one increment per cycle unambiguous.
 iteration_counters:
   code_review_iteration:
     owner: code-reviewer
     scope: application_code_review
     max: 3
+    increment_on: T43
     description: code-reviewer finds issues → code-implementer fixes → code-reviewer re-reviews
   test_fix_review_iteration:
     owner: code-reviewer
     scope: test_fix_review
     max: 3
+    increment_on: T43_TEST
     description: code-reviewer reviews test fixes → code-implementer re-fixes → code-reviewer re-reviews
   perf_fix_review_iteration:
     owner: code-reviewer
     scope: performance_fix_review
     max: 3
+    increment_on: T43_PERF
     description: code-reviewer reviews perf fixes → code-implementer re-fixes → code-reviewer re-reviews
   infrastructure_review_iteration:
     owner: code-reviewer
     scope: infrastructure_code_review
     max: 3
+    increment_on: T_DEVOPS_REVIEW_FAIL
     description: code-reviewer reviews devops-infrastructure-engineer infra code → devops-infrastructure-engineer fixes → code-reviewer re-reviews
   security_verification_iteration:
     owner: security-auditor
     scope: security_bug_fixes
     max: 3
+    increment_on: T_SEC_VERIFY
     description: security-auditor Phase 2 finds issues → code-implementer fixes → security-auditor re-verifies
   ui_verification_iteration:
     owner: ui-ux-accessibility-specialist
     scope: ui_ux_bug_fixes
     max: 3
+    increment_on: T_UI_VERIFY
     description: ui-ux-accessibility-specialist Phase 2 finds issues → code-implementer fixes → ui-ux-accessibility-specialist re-verifies
   data_verification_iteration:
     owner: data-engineering-architect
     scope: data_engineering_bug_fixes
     max: 3
+    increment_on: T_DATA_VERIFY
     description: data-engineering-architect Phase 2 finds issues → code-implementer fixes → data-engineering-architect re-verifies
   test_iteration:
     owner: comprehensive-test-engineer
     scope: testing_bug_fixes
     max: 3
+    increment_on: T51_3
     description: test-engineer finds bugs → code-implementer fixes → code-reviewer → test-engineer re-tests
   performance_iteration:
     owner: performance-analyst
     scope: performance_optimization
     max: 3
+    increment_on: T52_3
     description: performance-analyst finds bottlenecks → code-implementer fixes → code-reviewer → performance-analyst re-profiles
   documentation_iteration:
     owner: tech-docs-writer
     scope: documentation_review
     max: 3
+    increment_on: [T70_REV, T70_RETRY]  # documented dual-path exception — see Counter Increment Rules
     description: project-manager requests doc revision → tech-docs-writer revises → project-manager re-reviews
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -1819,13 +1880,14 @@ iteration_counters:
 #   1. Evaluate ALL outgoing transition conditions using PRE-RESET counter values
 #   2. Select and fire the matching transition(s)
 #   3. Apply every reset rule triggered by the fired transition(s) — ONCE per event
-#      (T45a+T45b fire together as one parallel_start event → one reset, not two)
+#      (T45a+T45b fire together as one parallel_start event → one reset, not two;
+#      T_EXPRESS_TEST fires alone → one reset)
 #   4. Launch the target agent(s)
 # A reset NEVER retroactively changes the evaluation that triggered it.
 counter_reset_rules:
 - id: RST_APP_REVIEW_ON_T45
-  trigger: T45a/T45b fire (workflow advances from application code review into the parallel
-    test+performance phase)
+  trigger: T45a/T45b fire (standard) OR T_EXPRESS_TEST fires (express equivalent) — workflow
+    advances from application code review into the test phase
   reset_to_zero:
   - code_review_iteration
   - test_fix_review_iteration
@@ -1836,6 +1898,10 @@ counter_reset_rules:
     fresh budgets. Preserves the forced-exit property: when test_fix_review_iteration or
     perf_fix_review_iteration reaches max, T45a/b force-fire — and the reset then clears
     them so the next cycle is not born force-passed.
+    Express equivalent (L4, TSK-013): T_EXPRESS_TEST fires the same reset — in express,
+    code-reviewer CAN re-run via the T51_3 → code-implementer → T34 bug-fix loop, so the
+    same stale-counter protection applies. perf_fix_review_iteration stays 0 in express
+    (performance-analyst is skipped); resetting it is harmless.
   must_not_reset:
   - counter: test_iteration
     reason: bounds the OUTER test cycle (T51_3 re-entry requires < 3); resetting it would
