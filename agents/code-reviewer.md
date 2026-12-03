@@ -103,7 +103,7 @@ Focused verification when receiving code after auditor verification pass. Accept
 Infrastructure-only review when receiving code from `devops-infrastructure-engineer`.
 
 ### Diagnostic Review (Diagnostic Mode)
-Investigation task when launched via `/wf-orc:research:diagnose`. Goal: find root cause of an issue, not fix it.
+Investigation task when launched via `/wf-orc:research-diagnose`. Goal: find root cause of an issue, not fix it.
 
 **Mission:**
 1. **Read code** — examine relevant source files, models, configurations

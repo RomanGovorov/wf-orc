@@ -5,7 +5,7 @@
 
 ## Summary
 
-v0.6.6 ships the `/wf-orc:research:diagnose` workflow (feature commit `31c2be4`) plus an audit fix wave. The 2026-12-03 diagnostic audit found **13 findings (5 MEDIUM + 8 LOW)**; **12 were fixed in-repo** across TSK-001…TSK-007 (**8 local commits**, `dfa360e`…`8ab378f`). The 13th (M5, deployment) is **deferred by user decision B (2026-12-03)** — local commits only, no push, no installed-extension changes.
+v0.6.6 ships the `/wf-orc:research-diagnose` workflow (feature commit `31c2be4`) plus an audit fix wave. The 2026-12-03 diagnostic audit found **13 findings (5 MEDIUM + 8 LOW)**; **12 were fixed in-repo** across TSK-001…TSK-007 (**8 local commits**, `dfa360e`…`8ab378f`). The 13th (M5, deployment) is **deferred by user decision B (2026-12-03)** — local commits only, no push, no installed-extension changes.
 
 ## Changes (fix wave)
 
@@ -14,13 +14,13 @@ v0.6.6 ships the `/wf-orc:research:diagnose` workflow (feature commit `31c2be4`)
 | `dfa360e` | TSK-001 | M4, L5, L6 | Generator emits frontmatter-first commands (Qwen `parseMarkdownCommand` requires `---` at byte 0); diagnose template: code-reviewer → STOP protocol, no transition evaluation; task-scoped diagnostic report names (`diagnostic-<TSK-ID-or-slug>-<date>.md`) |
 | `6aa328f` | — | — | `.gitignore`: `tasks/` working backlog artifacts (PM task lifecycle) |
 | `e0583cf` | TSK-003 | M2, L4 | PM terminal contract: `T_PM_COMPLETE` = `workflow_complete OR documentation_iteration >= 3`; `T_PM_FORCE_TERMINATE` is a true catch-all for flag-less results; artifact-passing rule points to `.wf-orc/artifacts/` |
-| `f89f2ee` | TSK-002 | M1 | `orchestrate` skill routes diagnose triggers → `/wf-orc:research:diagnose` |
+| `f89f2ee` | TSK-002 | M1 | `orchestrate` skill routes diagnose triggers → `/wf-orc:research-diagnose` |
 | `0f2b3e1` | TSK-004 | M3, L1, L2 | README / FILE_STRUCTURE / install usage / test templates synced with the diagnose workflow |
 | `7b6d7b0` | TSK-005 | L7 | `tests/test_smoke.py` — 8-check automated regression gate (stdlib + PyYAML only) |
 | `3a93f92` | TSK-006 | L8 | `install_claude.sh` rolls back the `.bak` backup when the final `mv` fails |
 | `8ab378f` | TSK-007 | L3 | Version bump to 0.6.6 across `workflow.yaml`, 5 platform manifests, 2 test templates |
 
-Feature (pre-wave): `31c2be4` — `/wf-orc:research:diagnose` command, template, and code-reviewer diagnostic mode (investigation only, stops after the diagnostic report).
+Feature (pre-wave): `31c2be4` — `/wf-orc:research-diagnose` command, template, and code-reviewer diagnostic mode (investigation only, stops after the diagnostic report).
 
 ## Verification (all at HEAD `8ab378f`)
 

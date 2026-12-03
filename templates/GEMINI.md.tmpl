@@ -8,7 +8,7 @@ When the user's message contains ANY of these triggers, you MUST immediately inv
 |----------------|--------|
 | "run orchestration", "fix bug", "fix error", "implement task" | Invoke `orchestrate` skill → `/wf-orc:run` |
 | "research", "estimate project", "study requirements" | Invoke `orchestrate` skill → `/wf-orc:research` |
-| "diagnose", "investigate", "check why", "root cause", "debug" | Invoke `orchestrate` skill → `/wf-orc:research:diagnose` |
+| "diagnose", "investigate", "check why", "root cause", "debug" | Invoke `orchestrate` skill → `/wf-orc:research-diagnose` |
 | "create project from scratch", "develop from scratch", "new project" | Invoke `orchestrate` skill → `/wf-orc:full` |
 
 **Do NOT wait for explicit user request.** These triggers are automatic activation signals — act on them immediately.
@@ -25,7 +25,7 @@ Choose the appropriate command based on task type:
 |---------|------|-------------|----------|
 | `/wf-orc:run` | Bugfix | `project-manager` | Fix existing issue, TZ already exists |
 | `/wf-orc:research` | Research | `business-analyst` | Research requirements, estimate costs |
-| `/wf-orc:research:diagnose` | Diagnostic | `code-reviewer` | Investigate issues, find root cause |
+| `/wf-orc:research-diagnose` | Diagnostic | `code-reviewer` | Investigate issues, find root cause |
 | `/wf-orc:full` | Full project | `business-analyst` | New project from scratch |
 
 > **Platform compatibility note:** The launch instructions below reference `agent(subagent_type=...)` (Qwen Code) and `Agent(...)` (Claude Code). If your platform has no subagent launch tool (Gemini CLI, Codex, Cursor as configured), the multi-agent workflow is not executable — use the skills read-only.
@@ -89,12 +89,12 @@ The `orchestrate` skill provides task type detection and workflow dispatch:
 |------------------|---------|-------------|----------|
 | "run orchestration", "fix bug", "fix error", "implement task" | `/wf-orc:run` | project-manager | PM → full workflow |
 | "research", "estimate project", "study requirements" | `/wf-orc:research` | business-analyst | BA → architect → stop |
-| "diagnose", "investigate", "check why", "root cause", "debug" | `/wf-orc:research:diagnose` | code-reviewer | CR → diagnostic report → stop |
+| "diagnose", "investigate", "check why", "root cause", "debug" | `/wf-orc:research-diagnose` | code-reviewer | CR → diagnostic report → stop |
 | "create project from scratch", "develop from scratch", "new project" | `/wf-orc:full` | business-analyst | BA → architect → PM → full workflow |
 
 **Steps:**
 1. Identify task type from user's description
-2. Invoke the appropriate command (`/wf-orc:run`, `/wf-orc:research`, `/wf-orc:full`) — or read its file if invocation is unavailable: `commands/wf-orc/<name>.md` in the repository/Qwen layout, `commands/<name>.md` in the installed Claude Code layout
+2. Invoke the appropriate command (`/wf-orc:run`, `/wf-orc:research`, `/wf-orc:research-diagnose`, `/wf-orc:full`) — or read its file if invocation is unavailable: `commands/wf-orc/<name>.md` in the repository/Qwen layout, `commands/<name>.md` in the installed Claude Code layout
 3. Follow the instructions in the command file
 4. Launch agents via the agent launch tool (platform-specific: `agent(subagent_type=...)` in Qwen Code, `Agent(...)` in Claude Code) with `subagent_type` = agent name
 5. Evaluate transitions based on agent JSON results
@@ -109,4 +109,4 @@ The `orchestrate` skill provides task type detection and workflow dispatch:
 - **Counter resets**: T45a/T45b firing resets the three application-review counters (`counter_reset_rules` in workflow.yaml)
 - **Phase detection**: incoming transition determines Phase 1 (audit) vs Phase 2 (verification)
 - **Research stops early**: `/wf-orc:research` stops after architecture-planner (no implementation)
-- **Diagnostic stops early**: `/wf-orc:research:diagnose` stops after code-reviewer (investigation only, no implementation)
+- **Diagnostic stops early**: `/wf-orc:research-diagnose` stops after code-reviewer (investigation only, no implementation)

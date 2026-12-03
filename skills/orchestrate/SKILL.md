@@ -14,13 +14,13 @@ You are the workflow orchestrator (main session). Choose the appropriate command
 |------------------|---------|-------------|----------|
 | "run orchestration", "fix bug", "fix error", "implement task" | `/wf-orc:run` | project-manager | PM → full workflow |
 | "research", "estimate project", "study requirements" | `/wf-orc:research` | business-analyst | BA → architect → stop |
-| "diagnose", "investigate", "check why", "root cause", "debug" | `/wf-orc:research:diagnose` | code-reviewer | CR → diagnostic report → stop |
+| "diagnose", "investigate", "check why", "root cause", "debug" | `/wf-orc:research-diagnose` | code-reviewer | CR → diagnostic report → stop |
 | "create project from scratch", "develop from scratch", "new project" | `/wf-orc:full` | business-analyst | BA → architect → PM → full workflow |
 
 ## Steps
 
 1. Identify task type from user's description
-2. Invoke the appropriate command (`/wf-orc:run`, `/wf-orc:research`, `/wf-orc:research:diagnose`, `/wf-orc:full`) — or read its file if invocation is unavailable: `commands/wf-orc/<name>.md` in the repository/Qwen layout, `commands/<name>.md` in the installed Claude Code layout
+2. Invoke the appropriate command (`/wf-orc:run`, `/wf-orc:research`, `/wf-orc:research-diagnose`, `/wf-orc:full`) — or read its file if invocation is unavailable: `commands/wf-orc/<name>.md` in the repository/Qwen layout, `commands/<name>.md` in the installed Claude Code layout
 3. Follow the instructions in the command file
 4. Launch agents via the agent launch tool (platform-specific: `agent(subagent_type=...)` in Qwen Code, `Agent(...)` in Claude Code)
 5. Evaluate transitions based on agent JSON results and the Condition Evaluation Map in the command file (diagnose: no transition evaluation — STOP after the diagnostic report)
@@ -39,4 +39,4 @@ You are the workflow orchestrator (main session). Choose the appropriate command
 - **Phase detection**: incoming transition determines Phase 1 (audit) vs Phase 2 (verification) for audit agents
 - **User interaction**: sub-agents cannot ask the user directly on either platform — relay `needs_user_input: true` results (ask from the main session, re-launch the agent with answers)
 - **deployment_only**: architecture-planner is the single aggregation point — it routes to code-implementer (T13) or devops (T_AGG_TO_DEVOPS)
-- **Research/diagnose stop early**: `/wf-orc:research` stops after architecture-planner; `/wf-orc:research:diagnose` stops after code-reviewer (no implementation)
+- **Research/diagnose stop early**: `/wf-orc:research` stops after architecture-planner; `/wf-orc:research-diagnose` stops after code-reviewer (no implementation)

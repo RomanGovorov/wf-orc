@@ -170,7 +170,7 @@ After code-reviewer completes, compile and return results to user:
 
 ## When to Use This Workflow
 
-**Use `/wf-orc:research:diagnose` when:**
+**Use `/wf-orc:research-diagnose` when:**
 - User reports a bug or error and needs root cause analysis
 - Logs show unexpected behavior but cause is unclear
 - Data inconsistency needs investigation

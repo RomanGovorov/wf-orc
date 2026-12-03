@@ -175,6 +175,7 @@ def check_versions(root):
 
 # ---------------------------------------------------------------------------
 # Check 5: diagnose presence across surfaces (M1/M3 guard)
+#          + canonical hyphen command name (H1 guard, TSK-011)
 # ---------------------------------------------------------------------------
 
 def check_diagnose(root):
@@ -189,8 +190,8 @@ def check_diagnose(root):
         if not any(needle in text for needle in needles):
             errors.append(f"{rel}: no mention of {' / '.join(needles)}")
 
-    mentions("skills/orchestrate/SKILL.md", "research-diagnose", "research:diagnose")
-    mentions("README.md", "research-diagnose", "research:diagnose")
+    mentions("skills/orchestrate/SKILL.md", "research-diagnose")
+    mentions("README.md", "research-diagnose")
     mentions("AGENTS.md", "diagnose")
     mentions("GEMINI.md", "diagnose")
     for path in sorted((root / "tests").glob("*.md")):
@@ -211,9 +212,35 @@ def check_diagnose(root):
         )
     readme = read_text(root, "README.md")
     for path in commands:
-        slash = "/wf-orc:" + path.stem.replace("-", ":")
+        # H1: the registered command name is the file stem verbatim (hyphen),
+        # e.g. research-diagnose.md → /wf-orc:research-diagnose — no colon mangling.
+        slash = "/wf-orc:" + path.stem
         if slash not in readme:
             errors.append(f"README.md does not enumerate {slash}")
+
+    # H1 negative guard: the colon form is NOT a registered command name on
+    # either platform (canonical: /wf-orc:research-diagnose). It must not
+    # appear in any LIVE surface. Historical/working surfaces (.wf-orc/,
+    # tasks/, docs/audits/, docs/reviews/, docs/audit-*.md) are immutable
+    # evidence and deliberately excluded from this scan.
+    colon = "research:diagnose"
+    live = [root / rel for rel in (
+        "README.md", "AGENTS.md", "GEMINI.md",
+        "skills/orchestrate/SKILL.md", "agents/code-reviewer.md",
+        "scripts/install_claude.sh",
+    )]
+    live += sorted((root / "templates").rglob("*"))
+    live += sorted((root / "commands" / "wf-orc").glob("*.md"))
+    live += sorted((root / "tests").glob("*.md"))
+    live += sorted((root / "docs" / "reference").glob("*.md"))
+    for path in live:
+        if not path.is_file():
+            continue
+        if colon in path.read_text(encoding="utf-8"):
+            errors.append(
+                f"{path.relative_to(root)}: colon form 'research:diagnose' found — "
+                "canonical command name is '/wf-orc:research-diagnose' (H1)"
+            )
     return errors
 
 
@@ -1074,7 +1101,7 @@ CHECKS = [
     ("GEMINI.md == AGENTS.md (byte-identical)", check_context_sync),
     ("command frontmatter at byte 0 (M4)", check_frontmatter),
     ("version agreement: workflow/manifests/tests (L3)", check_versions),
-    ("diagnose presence across surfaces (M1/M3)", check_diagnose),
+    ("diagnose presence + canonical hyphen name (M1/M3/H1)", check_diagnose),
     ("workflow.yaml structure + header map coverage", check_workflow_structure),
     ("PM terminal truth table, 8 rows (M2)", check_pm_contract),
     ("cross-surface counts (agents/skills)", check_counts),
