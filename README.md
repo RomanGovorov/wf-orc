@@ -94,7 +94,8 @@ wf-orc/
 │   ├── generate_all.py        # Generate all files from templates + workflow.yaml
 │   ├── install_claude.sh      # Install wf-orc for Claude Code (copy + transform)
 │   └── uninstall_claude.sh    # Uninstall from Claude Code
-├── tests/                     # Compatibility test templates
+├── tests/                     # Compatibility test templates + automated smoke test
+│   └── test_smoke.py          # Automated smoke test (python3 tests/test_smoke.py)
 └── docs/
     └── reference/             # Developer reference docs (tracked in git)
         ├── CLAUDE-CODE-OFFICIAL-REQUIREMENTS.md
@@ -589,6 +590,19 @@ For a fast check of just the generated files consistency:
 ```
 Verify that GEMINI.md and commands/wf-orc/*.md are synchronized with workflow.yaml. Run python scripts/generate_all.py and compare the result with current files.
 ```
+
+### Automated Smoke Test
+
+Run the automated smoke test (generation idempotency, GEMINI/AGENTS sync, command
+frontmatter, version agreement, diagnose presence, workflow structure, PM terminal
+contract, cross-surface counts):
+
+```bash
+python3 tests/test_smoke.py
+```
+
+Exit code 0 = all checks pass; per-check PASS/FAIL output otherwise. Requires only
+stdlib + PyYAML (`requirements.txt`); safe on a dirty working tree.
 
 ### After Making Changes
 
