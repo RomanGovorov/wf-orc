@@ -39,11 +39,11 @@ version: "0.6.5"
 # │ project-manager             │ T01_EXPRESS → code-implementer│ backlog_approved AND express_lane  │
 # │ project-manager             │ T70_REV → tech-docs-writer   │ documentation_needs_revision AND   │
 # │                             │                              │ documentation_iteration < 3         │
-# │ project-manager             │ T_PM_COMPLETE → _terminal    │ documentation_complete OR          │
+# │ project-manager             │ T_PM_COMPLETE → _terminal    │ workflow_complete OR               │
 # │                             │                              │ documentation_iteration >= 3        │
 # │ project-manager             │ T_PM_FORCE_TERMINATE → _terminal │ NOT backlog_approved AND NOT    │
-# │                             │                              │ express_lane AND NOT doc_complete   │
-# │                             │                              │ AND NOT doc_needs_revision         │
+# │                             │                              │ workflow_complete AND NOT           │
+# │                             │                              │ doc_needs_revision AND iter < 3     │
 # ├─────────────────────────────┼──────────────────────────────┼────────────────────────────────────┤
 # │ architecture-planner        │ T12a → security-auditor      │ architecture doc mentions security │
 # │                             │                              │ requirements AND not all audits    │
@@ -183,8 +183,6 @@ version: "0.6.5"
 # - `maxTurns` is supported by Claude Code and Qwen Code; it caps agentic turns per agent run.
 #
 # INFORMATIONAL FLAGS (not used for routing, but provide context to orchestrator):
-# - `workflow_complete` (project-manager): Signals end of workflow. No transition uses this flag;
-#   the orchestrator recognizes this as the terminal state and reports completion to user.
 # - `verification_pass_only` (code-reviewer): Signals that code-reviewer accepted an auditor's
 #   Phase 2 verification pass without performing a full application review. Routing is based on
 #   `code_review_pass=true` (T45a/T45b); this flag is additional context for logging/debugging.
@@ -216,8 +214,9 @@ agents:
   description: Project management, backlog, prioritization
   note: >
     Uses shell/bash tool for pm-task-tracker skill (curl to external PM API).
-    TERMINAL TRANSITION: T_PM_COMPLETE fires when documentation is complete OR
-    documentation_iteration >= 3 (forced pass). The orchestrator recognizes
+    TERMINAL TRANSITION: T_PM_COMPLETE fires when PM sets workflow_complete=true OR
+    documentation_iteration >= 3 (forced pass). `workflow_complete` (project-manager)
+    is a routing flag consumed by T_PM_COMPLETE (terminal). The orchestrator recognizes
     `_terminal` as workflow end. PM MUST set workflow_complete=true in the result.
     EXPRESS LANE: PM may set express_lane=true for simple tasks (≤5 turns, single
     file, no architecture impact) — routes T01_EXPRESS directly to code-implementer,
@@ -833,35 +832,39 @@ transitions:
   - feedback_notes
   type: loop
   process: documentation_review
-# T_PM_COMPLETE: explicit terminal transition for project-manager. Without this,
-# if PM returns `documentation_needs_revision: true` when `documentation_iteration >= 3`,
-# neither T01 (requires `backlog_approved`) nor T70_REV (requires `< 3`) would fire → deadlock.
+# T_PM_COMPLETE: explicit terminal transition for project-manager. Fires on the flag PM
+# actually emits (`workflow_complete`) — covers normal finals, express-lane finals, and
+# forced pass at documentation_iteration >= 3. The iter>=3 clause also prevents deadlock:
+# if PM returns `documentation_needs_revision: true` at iter >= 3, neither T01 (requires
+# `backlog_approved`) nor T70_REV (requires `< 3`) would fire.
 # The orchestrator recognizes `_terminal` as workflow end and reports completion to user.
 - id: T_PM_COMPLETE
   from: project-manager
   to: _terminal
-  condition: documentation_complete OR documentation_iteration >= 3
+  condition: workflow_complete OR documentation_iteration >= 3
   type: terminal
   process: main_workflow
   note: >
-    PM sets workflow_complete=true in its result. Orchestrator ends workflow.
-    This transition also covers the forced-pass case (iteration >= 3) where PM
-    may still set documentation_needs_revision — treat as protocol violation
-    and force-terminate.
-# T_PM_FORCE_TERMINATE: fallback — if PM returns backlog_approved=false (contract violation)
-# and no documentation flags are set, force-terminate. T01/T01_EXPRESS require backlog_approved,
-# T70_REV requires documentation_needs_revision, T_PM_COMPLETE covers iter>=3. This catches
-# the remaining gap: PM returns an unexpected result with no routing flags.
+    PM sets workflow_complete=true in its result (normal final or express-lane final).
+    Orchestrator ends workflow. Also covers the forced-pass case (documentation_iteration >= 3)
+    where PM may still set documentation_needs_revision — treat as protocol violation
+    and force-terminate. If a contract-violating result matches both a routing and a
+    terminal transition, prefer the terminal one.
+# T_PM_FORCE_TERMINATE: true catch-all for contract-violating PM results — flag-less/invalid
+# results at documentation_iteration < 3. T01/T01_EXPRESS require backlog_approved, T70_REV
+# requires documentation_needs_revision (and iter<3), T_PM_COMPLETE covers workflow_complete
+# and iter>=3. express_lane is NOT excluded: express-lane finals emit workflow_complete
+# (→ T_PM_COMPLETE); an express-lane flag-less result is a contract violation and lands here.
 - id: T_PM_FORCE_TERMINATE
   from: project-manager
   to: _terminal
-  condition: NOT backlog_approved AND NOT express_lane AND NOT documentation_complete AND NOT documentation_needs_revision
+  condition: NOT backlog_approved AND NOT workflow_complete AND NOT documentation_needs_revision AND documentation_iteration < 3
   type: terminal
   process: main_workflow
   note: >
-    Fallback: force-terminate when PM returns backlog_approved=false (contract violation)
-    and no documentation flags are set. Log as protocol error. T_PM_COMPLETE covers the
-    documentation_iteration>=3 case first — this only fires when iter<3 and all flags absent.
+    Fallback: force-terminate when PM returns a result with no routing flags
+    (contract violation) at documentation_iteration < 3. Log as protocol error.
+    Flag-less results at iter>=3 terminate via T_PM_COMPLETE instead (forced progress).
 - id: T_CODE_TO_SEC
   from: code-implementer
   to: security-auditor
@@ -1336,7 +1339,7 @@ file_conventions:
   - rule: Never create a file from scratch if it already exists — append to the appropriate section
   - rule: New documents must include header metadata (author, date, version)
   - rule: docs/requirements/ files are immutable — never modify initial TZ files
-  - rule: When passing artifacts, always reference the file path in docs/
+  - rule: When passing working artifacts between agents, reference their path in .wf-orc/artifacts/ (project documentation stays in docs/)
   - rule: project-manager creates task files in tasks/active/ and updates tasks/backlog.md
   - rule: Other agents update their task file in tasks/active/ and signal project-manager via handoff
       protocol

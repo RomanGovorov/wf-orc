@@ -401,8 +401,8 @@ The workflow ends when `project-manager` returns `workflow_complete: true` (afte
 | project-manager | T01 | architecture-planner | `backlog_approved AND NOT express_lane` |
 | project-manager | T01_EXPRESS | code-implementer | `backlog_approved AND express_lane` |
 | project-manager | T70_REV | tech-docs-writer | `documentation_needs_revision AND documentation_iteration < 3` |
-| project-manager | T_PM_COMPLETE | _terminal | `documentation_complete OR documentation_iteration >= 3` |
-| project-manager | T_PM_FORCE_TERMINATE | _terminal | `NOT backlog_approved AND NOT express_lane AND NOT documentation_complete AND NOT documentation_needs_revision` |
+| project-manager | T_PM_COMPLETE | _terminal | `workflow_complete OR documentation_iteration >= 3` |
+| project-manager | T_PM_FORCE_TERMINATE | _terminal | `NOT backlog_approved AND NOT workflow_complete AND NOT documentation_needs_revision AND documentation_iteration < 3` |
 | architecture-planner | T12a | security-auditor | `security_requirements_exist AND NOT all_audits_complete` |
 | architecture-planner | T12b | ui-ux-accessibility-specialist | `ui_needed AND NOT all_audits_complete` |
 | architecture-planner | T12c | data-engineering-architect | `data_design_needed AND NOT all_audits_complete` |
@@ -653,7 +653,7 @@ For business-analyst: `task_type` is REQUIRED in every result (including `needs_
 
 ## Workflow Completion
 
-The workflow completes when `project-manager` returns `workflow_complete: true`. This happens after `tech-docs-writer` → `project-manager` (T70) AND the PM's documentation review concludes — either approved, or forced by `documentation_iteration >= max` (see workflow.yaml `iteration_counters.documentation_iteration.max`). Note that T70 itself is NOT the end: the PM may still loop back to tech-docs-writer via T70_REV.
+The workflow completes when `project-manager` returns `workflow_complete: true` (transition `T_PM_COMPLETE`). This happens after `tech-docs-writer` → `project-manager` (T70) AND the PM's documentation review concludes — either approved, or forced by `documentation_iteration >= max` (see workflow.yaml `iteration_counters.documentation_iteration.max`). Note that T70 itself is NOT the end: the PM may still loop back to tech-docs-writer via T70_REV.
 
 Upon completion (PM returned `workflow_complete: true`):
 - Verify PM has closed all tasks (Phase 7 of PM's methodology: backlog status → DONE, `tasks/active/` → `tasks/done/`, bulk-close UI PM if configured). Do NOT duplicate this step — PM already performed it before emitting `workflow_complete`.

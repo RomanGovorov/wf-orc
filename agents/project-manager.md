@@ -181,7 +181,7 @@ When documentation is approved (or forced pass at iteration ≥ 3):
 2. Move all `tasks/active/TSK-*.md` files to `tasks/done/`
 3. **Archive old tasks** (see Archiving Rules below)
 4. Invoke the `pm-task-tracker` skill — bulk update all remaining tasks to `done`
-5. Return final result with `workflow_complete: true`
+5. Return final result with `workflow_complete: true`. The orchestrator ends the workflow via `T_PM_COMPLETE` (`workflow_complete OR documentation_iteration >= 3`).
 
 ### Archiving Rules
 
