@@ -1,8 +1,8 @@
-<!-- AUTO-GENERATED from templates — DO NOT EDIT manually. Regenerate with: python3 scripts/generate_all.py -->
-
 ---
 description: Run multi-agent development workflow (bugfix or task with existing TZ)
 ---
+
+<!-- AUTO-GENERATED from templates — DO NOT EDIT manually. Regenerate with: python3 scripts/generate_all.py -->
 
 # wf-orc — Standard Workflow
 

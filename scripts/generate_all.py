@@ -345,6 +345,19 @@ def validate_generated_content(content, output_path):
 
 AUTO_GENERATED_HEADER = "<!-- AUTO-GENERATED from templates — DO NOT EDIT manually. Regenerate with: python3 scripts/generate_all.py -->\n\n"
 
+# Qwen parseMarkdownCommand requires frontmatter at byte 0 (/^---\n/).
+# Insert the AUTO-GENERATED comment AFTER the frontmatter block when present;
+# prepend it for files without frontmatter (GEMINI.md/AGENTS.md context files).
+FRONTMATTER_RE = re.compile(r"\A---\n.*?\n---(?=\n|$)", re.DOTALL)
+
+
+def insert_auto_generated_header(content):
+    m = FRONTMATTER_RE.match(content)
+    if m:
+        rest = content[m.end():].lstrip("\n")
+        return content[:m.end()] + "\n\n" + AUTO_GENERATED_HEADER + rest
+    return AUTO_GENERATED_HEADER + content
+
 
 def generate_file(template_path, output_path, workflow):
     """Generate a single file from template."""
@@ -358,8 +371,10 @@ def generate_file(template_path, output_path, workflow):
                 print(f"Error: {error}")
             raise ValueError(f"Generated content has unresolved directives: {output_path}")
 
-        # Prepend AUTO-GENERATED header so readers can tell generated from hand-authored
-        content = AUTO_GENERATED_HEADER + content
+        # Insert AUTO-GENERATED header so readers can tell generated from hand-authored.
+        # Command files keep frontmatter at byte 0 (Qwen parser requirement);
+        # context files without frontmatter keep the comment-first layout.
+        content = insert_auto_generated_header(content)
 
         output_path.write_text(content, encoding="utf-8")
         print(f"Generated {output_path.relative_to(PROJECT_ROOT)}")

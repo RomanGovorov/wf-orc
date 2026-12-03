@@ -1,8 +1,8 @@
-<!-- AUTO-GENERATED from templates — DO NOT EDIT manually. Regenerate with: python3 scripts/generate_all.py -->
-
 ---
 description: Research workflow — gather requirements, create TZ, estimate costs
 ---
+
+<!-- AUTO-GENERATED from templates — DO NOT EDIT manually. Regenerate with: python3 scripts/generate_all.py -->
 
 # wf-orc — Research Workflow
 

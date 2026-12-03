@@ -1,8 +1,8 @@
-<!-- AUTO-GENERATED from templates — DO NOT EDIT manually. Regenerate with: python3 scripts/generate_all.py -->
-
 ---
 description: Full project workflow — from requirements to deployment
 ---
+
+<!-- AUTO-GENERATED from templates — DO NOT EDIT manually. Regenerate with: python3 scripts/generate_all.py -->
 
 # wf-orc — Full Project Workflow
 

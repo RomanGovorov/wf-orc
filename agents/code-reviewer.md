@@ -112,7 +112,9 @@ Investigation task when launched via `/wf-orc:research:diagnose`. Goal: find roo
 4. **Create diagnostic scripts** — if needed, write scripts to verify hypotheses
 5. **Document findings** — produce diagnostic report with root cause and recommendations
 
-**Output:** Diagnostic report at `.wf-orc/artifacts/diagnostics/diagnostic-<date>.md`
+**Output:** Diagnostic report at `.wf-orc/artifacts/diagnostics/diagnostic-<TSK-ID-or-slug>-<date>.md`
+
+**Naming:** Use the TSK ID when the launch prompt references a task (e.g. `diagnostic-TSK-012-2026-12-03.md`); otherwise a short kebab-case slug of the investigated issue (e.g. `diagnostic-odata-414-2026-12-03.md`). Date format `YYYY-MM-DD`. Re-runs of the same task on the same day overwrite by design (idempotent); different tasks never collide.
 
 **Result format:**
 ```json
@@ -131,7 +133,7 @@ Investigation task when launched via `/wf-orc:research:diagnose`. Goal: find roo
 2. **Root cause identified** — specific code:line or configuration causing the issue
 3. **Evidence collected** — code snippets, log excerpts, data samples
 4. **Recommendations provided** — what to fix, how to prevent
-5. **Diagnostic report created** — `.wf-orc/artifacts/diagnostics/diagnostic-<date>.md` exists
+5. **Diagnostic report created** — `.wf-orc/artifacts/diagnostics/diagnostic-<TSK-ID-or-slug>-<date>.md` exists
 
 **DO NOT** implement fixes — only investigate and report. User decides whether to run `/wf-orc:run` for implementation.
 
