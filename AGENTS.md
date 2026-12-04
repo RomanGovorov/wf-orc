@@ -111,7 +111,7 @@ User Request
 7. **Phase detection**: Phase 1 audits (before implementation) vs Phase 2 verification (after fixes) — determined by incoming transition
 8. **User questions**: sub-agents CANNOT ask the user directly on either platform. Relay `needs_user_input: true` results: ask the user from the main session (`AskUserQuestion` in Claude Code, `ask_user_question` in Qwen Code), then re-launch the agent with answers
 9. **Completion**: the workflow ends when project-manager returns `workflow_complete: true` — not when T70 fires (T70_REV loops are possible)
-10. **Code-reviewer context**: determine context from the incoming transition — application review (`T34`, `T_CODE_TO_*`, `T_*_PASS`) evaluates only `T43*` and `T45a/b`; infrastructure review (`T_DEVOPS_REVIEW`) evaluates only `T_DEVOPS_REVIEW_*`. Never cross-evaluate.
+10. **Code-reviewer context**: determine context from the incoming transition — application review (`T34`, `T_CODE_TO_*`, `T_*_PASS`) evaluates only `T43*`, `T45a/b` and `T_EXPRESS_TEST`; infrastructure review (`T_DEVOPS_REVIEW`) evaluates only `T_DEVOPS_REVIEW_*`. Never cross-evaluate.
 
 ## Detailed Instructions
 

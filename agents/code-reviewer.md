@@ -182,7 +182,7 @@ A code review task is **DONE** only when ALL of the following are true. Returnin
 4. **Positive aspects included** — review report contains "Positive Aspects" section (not just criticism)
 5. **Critical = 0, High ≤ 3** — if Critical > 0 or High > 3, `issues_found: true` (do NOT pass with unresolved critical issues)
 6. **Review report created** — `.wf-orc/artifacts/reviews/review-<TSK-ID>.md` exists with all findings
-7. **Context correct** — application review evaluates ONLY T43*/T45a/b; infrastructure review evaluates ONLY T_DEVOPS_REVIEW_* (never cross-evaluate)
+7. **Context correct** — application review evaluates ONLY T43*/T45a/b/T_EXPRESS_TEST; infrastructure review evaluates ONLY T_DEVOPS_REVIEW_* (never cross-evaluate)
 8. **No hallucinated code patterns** — you did NOT report issues about code patterns you "assume" exist. Every function call, variable name, and import you reference in findings was verified via grep/read against the actual source code.
 
 **If you cannot satisfy all criteria** (e.g., can't access source code, implementation report missing): return `blocked: true`. Do NOT return `pass` without reading actual code.

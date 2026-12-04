@@ -742,7 +742,7 @@ transitions:
 #     → application code review (T_SEC/UI/DATA_PASS carry verification_pass_only)
 #   - From T_DEVOPS_REVIEW → infrastructure review
 #
-# In application code review context, evaluate ONLY: T43, T43_TEST, T43_PERF, T45a, T45b.
+# In application code review context, evaluate ONLY: T43, T43_TEST, T43_PERF, T45a, T45b, T_EXPRESS_TEST.
 # In infrastructure review context, evaluate ONLY: T_DEVOPS_REVIEW_PASS, T_DEVOPS_REVIEW_FAIL,
 #   T_DEVOPS_REVIEW_FORCE_PASS.
 #
@@ -757,7 +757,7 @@ transitions:
 #   - perf_fix_review=true + issues_found=true (perf fix issues)
 #   - infrastructure_review_pass=true/false (infrastructure review result)
 # Fallback: if no flag is returned (contract violation), treat it as code_review_pass=true
-# and route via T45a/T45b; log the contract violation.
+# and route via T45a/T45b (standard) or T_EXPRESS_TEST (express_lane=true); log the contract violation.
 # T45a/T45b also fire when test_fix_review_iteration or perf_fix_review_iteration
 # reaches max, preventing a dead-end when only those counters hit 3.
 # When T45a/T45b fire, apply counter_reset_rules.RST_APP_REVIEW_ON_T45:
