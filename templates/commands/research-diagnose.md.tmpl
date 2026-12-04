@@ -76,6 +76,8 @@ Naming: use the TSK ID when the launch prompt references a task (e.g. `diagnosti
 
 ### Step-by-Step Verification
 
+> **Illustrative pseudocode:** helper names (`parse_json`, `sleep`) are NOT platform tools; real mechanisms are `agent`/`Agent`, `list_agents` (Qwen roster), and completion notifications.
+
 #### 1. Launch Agent
 
 **Qwen Code:**
@@ -105,7 +107,10 @@ if (myAgent.status === "completed") {
   const agentResult = parse_json(result.content);
   // Continue to step 3
 } else if (myAgent.status === "running") {
-  await wait_for_completion(result.task_id);
+  // Agent still running — there is NO blocking wait tool on either platform.
+  // Yield this turn; the completion notification for result.task_id arrives
+  // in a later turn. Re-check the list_agents roster then if needed.
+  return; // resume verification when the notification arrives
 } else if (myAgent.status === "failed") {
   throw new Error(`Agent failed: ${myAgent.error}`);
 }

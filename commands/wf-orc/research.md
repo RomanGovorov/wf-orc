@@ -44,6 +44,8 @@ Launch the first agent using the agent launch tool (platform-specific: `agent(su
 
 **CRITICAL:** After launching ANY agent, the orchestrator MUST verify the agent's status and result before making decisions. Never assume the agent tool is unavailable without explicit evidence.
 
+> **Illustrative pseudocode:** the JavaScript blocks describe control flow, not literal API calls. Helper names (`parse_json`, `sleep`, `apply_context_scoping`, `evaluate_condition`, `apply_priorities`, `launch`, `buildPrompt`) are NOT platform tools. Real platform mechanisms referenced: `agent`/`Agent` (launch), `list_agents` (Qwen roster), completion notifications (both platforms — waiting is notification-driven, never a tool call).
+
 ### Step-by-Step Verification
 
 #### 1. Launch Agent
@@ -80,8 +82,10 @@ if (myAgent.status === "completed") {
   const agentResult = parse_json(result.content);
   // Continue workflow based on agentResult
 } else if (myAgent.status === "running") {
-  // Agent still running — wait for completion
-  await wait_for_completion(result.task_id);
+  // Agent still running — there is NO blocking wait tool on either platform.
+  // Yield this turn; the completion notification for result.task_id arrives
+  // in a later turn. Re-check the list_agents roster then if needed.
+  return; // resume verification when the notification arrives
 } else if (myAgent.status === "failed") {
   // Agent failed — handle error
   throw new Error(`Agent failed: ${myAgent.error}`);

@@ -410,3 +410,218 @@ git add -A && git commit -m "chore(release): bump version to 0.6.6 (TSK-007, L3)
 - `deployment_only: false` — code changes required (generator, shell, python test, DSL).
 
 No specialized audits requested → proceed directly to code-implementer after this plan.
+
+---
+---
+
+# Wave 5 — twelfth independent audit fixes (TSK-032…034, target v0.6.10)
+
+**Author:** architecture-planner | **Date:** 2026-12-04 | **Baseline:** main @ `0c367a7` == `github/main`, tree clean, v0.6.9 (installed Qwen + Claude ≡ repo)
+**Inputs:** `.wf-orc/artifacts/diagnostics/diagnostic-fresh-audit-12-2026-12-04.md` (rating A/94.0; 0 CRITICAL / 0 HIGH / 1 MEDIUM / 4 LOW, all PM-re-verified), `tasks/backlog.md` Wave 5 section (APPROVED, Q1=A round 2), `tasks/active/TSK-032…034`.
+**Document relationship:** sections 1–12 above are the HISTORICAL wave-1 record (v0.6.6, TSK-001…007) — byte-unchanged by this append. Wave-2 plan: `implementation-plan-wave2.md`; wave-3/4 plans: `.wf-orc/artifacts/implementation/implementation-plan-wave{3,4}.md` (working artifacts). This Wave 5 section is the live plan for TSK-032…034.
+**User decision (binding):** Q1=A — bump 0.6.9→0.6.10 inside the wave, repo-only (TSK-034 LAST implementation task, local commit, NO push). Deploy = W5-D1 follow-up, DEFERRED, separate authorization.
+
+> **Token hygiene (D5, binding for this document and all wave edits):** the verbatim M1 fabricated-tool identifier and the verbatim L1 old attribution phrase are deliberately NOT reproduced in this plan — they live in `tasks/active/TSK-032/033` and audit §5 (gitignored surfaces). TSK-032's acceptance greps `docs/` for the M1 identifier (must stay 0 hits) and TSK-033's acceptance requires no live surface to carry the L1 old phrase. Edits below are anchored by file:line + branch/section, which uniquely identifies each spot. Line anchors are baseline-relative — re-grep before editing; lines SHIFT as edits land.
+
+## W5.1 Hard constraints (apply to every wave-5 task)
+
+1. **Repo-only:** NO `git push`, NO `qwen extensions update`, NO Claude install. Installed copies stay 0.6.9. No `.env` changes. No deletions.
+2. **Generated files** (`AGENTS.md`, `GEMINI.md`, `commands/wf-orc/*.md`, README marker blocks 252–286) change ONLY via `templates/` + `python3 scripts/generate_all.py` ×2 zero drift; `cmp GEMINI.md AGENTS.md` byte-identical.
+3. **DSL frozen:** all 45 transition conditions, counters, states, processes, flag_registry, header Condition Evaluation Map — BYTE-UNCHANGED. workflow.yaml edits are confined to `file_conventions.agent_file_responsibilities` (L2 cluster), the P1 orchestrator-protocol COMMENT block (L4 note), and the `version:` field (TSK-034). No new transitions, no condition edits → no ADR required (see D4).
+4. **Historical surfaces byte-immutable:** `docs/reference/RELEASE-*.md` (0.6.6…0.6.9), `tasks/done/`, `docs/audits/`, `docs/reviews/`, past audit artifacts/reports, wave-1/2 plan sections, ADR-001…009. Wave-1 design records (e.g. component-specifications "8 checks", implementation-plan §7) keep their historical counts BY DESIGN — they describe the wave-1 state, not the live system; do NOT "actualize" them.
+5. One local commit per task (git-log style, see W5.7); ≤25 code-implementer turns per task; smoke 20/20 after every task (check count stays 20 — no smoke edits planned).
+6. Mutation/probe runs ONLY on scratch copies (`/tmp`, `--root`); repo tree clean after every run.
+
+## W5.2 Design decisions (binding for implementers)
+
+**D1 — M1: real wait semantics + illustrative-pseudocode marker (TSK-032).** Replace the fabricated blocking-await call in the `status === "running"` branch with notification-driven semantics consistent with the fragment's existing Platform-Specific Notes (Qwen: completion notifications in later turns + `list_agents` roster; Claude: completion notification carries the result, no roster). Add a one-line illustrative-pseudocode note listing the helper names as NON-platform-tools. The platform-tool-name linter (audit §7.8) is OUT of scope → follow-up W5-LINT (PM decision 2). Both template sources get the fix; the 4 generated commands change via regeneration only.
+
+**D2 — L4: mapping note, NOT format unification (TSK-033).** Justification (per TSK-033's "justify if unifying" clause — we do NOT unify): the two BA `questions` shapes are contracts of DIFFERENT protocol stages — `{id,text,type}` is the agent→orchestrator interview-result shape whose `id`s are functionally required to correlate answers in the relaunch prompt (`"User answers: q1='…'"`); `{question,options}` is the Ask-User decision shape shared by all 12 agents. The live tool payload `{question, header, options(2-4)}` is a THIRD shape (orchestrator→tool). Unifying the agent-side shapes would ripple into the P2 contract, interview-state persistence, the relaunch-prompt format and 7+ rendered surfaces for a LOW finding — disproportionate. The transformation belongs to the orchestrator's relay step and is documented there (mapping note in BA + `user_interaction.md` P1 + workflow.yaml P1 comment). Precedent: TSK-022 «make claims true», low-ripple.
+
+**D3 — L2 whole-class completion (TSK-033).** The extension protocol (W5.3) found 5 additional inventory gaps of the same class as L2. All are fixed in the SAME TSK-033 commit (same YAML section + FILE_STRUCTURE, zero DSL impact, no new files) — fixing only the audited spot would leave the class alive (Bug Fix Extension Protocol). Style follows the PM precedent at workflow.yaml:1598 (wildcard family + explicit task-specific variant annotation) and FILE_STRUCTURE's wildcard placement families.
+
+**D4 — No new ADR.** Wave 5 makes no architectural decision: no DSL/contract/structure change, no new component, no pattern selection. It corrects documentation to match the EXISTING architecture (conventions already established by TSK-022/028 and ADR-001…009). Decision rationale is recorded here (D1–D3) and in the implementation report; ADR numbering stays at 009.
+
+**D5 — Token hygiene.** See the note above. Additionally: do not quote the L3 old MANIFESTS line (it reads as 6 manifests; acceptance forbids any live surface claiming 6) — reference it by `system-architecture.md:20` and write only the NEW wording.
+
+## W5.3 Bug Fix Extension Protocol — results (mandatory, completed 2026-12-04)
+
+Method: full grep census over `templates/`, `agents/`, `skills/`, `commands/`, `GEMINI.md`, `AGENTS.md`, `workflow.yaml`, `docs/`, `tests/` on baseline HEAD. Illustrative pseudocode helpers (control-flow stand-ins, never claimed as platform mechanisms) are distinguished from platform-mechanism claims (identifiers presented as real tools inside «Qwen Code:»/«Claude Code:» blocks or platform notes).
+
+| Class | Census result | Disposition |
+|---|---|---|
+| **M1** (invented platform tools) | Awaited-identifier census across orchestration surfaces: `agent` (real), `Agent` (real, Claude), `list_agents` (real), `sleep` (illustrative backoff helper), and the M1 fabricated identifier — **exactly 6 occurrences: 2 template sources + 4 generated commands, no others**. Backtick tool-call census: `agent(`/`Agent(`/`list_agents(` only, plus `get_nomenclature(` in architecture-planner.md:137 — an illustrative DOMAIN-function example in the Bug Fix Extension Protocol text, not a platform claim. `parallel_execution.md`, orchestrate SKILL.md, GEMINI/AGENTS, workflow.yaml protocol comments: real mechanisms only (completion notifications, `run_in_background`, roster). No `send_message`/`task_stop`/`tool_search` claims anywhere. Helper names (`parse_json`, `sleep`, `apply_context_scoping`, `evaluate_condition`, `apply_priorities`, `launch`, `buildPrompt`) exist ONLY in the same 2 template sources → covered by D1's note. | **No scope extension.** TSK-032 as scoped covers the whole class. |
+| **L2** (inventory gaps) | L2 confirmed (data-findings-report: FILE_STRUCTURE:132 + data agent:223, YAML grep=0). **5 analogues found:** (a) `docs/performance/optimization-recommendations.md` — in PA agent:147 + FILE_STRUCTURE:70/:209, YAML grep=0; (b–e) four task-specific variant families documented in agents + FILE_STRUCTURE wildcard families but absent from YAML creates: `implementation-report-<TSK-ID>` (CI:319), `profiling-report-<TSK-ID>` (PA:142), `load-test-results-<TSK-ID>` (PA:143), `infrastructure-review-<TSK-ID>` (devops:148); (f) FILE_STRUCTURE's own data-agent placement section (:192–195) omits data-findings-report.md although its tree (:132) lists it. All other working/final artifact paths: 3-source agreement verified (BA/PM/AP/security/ui-ux/CTE/TDW families clean; PM wildcard :1598 covers both workflow-complete names). | **All folded into TSK-033** (W5.5 L2 block) — same section, same commit. |
+| **L3** (double-counts / inaccurate enumerations) | system-architecture.md:20 is the ONLY double-count (Hermes listed twice → reads as 6). All other count claims verified consistent: 12 agents / 45 transitions / 10 counters / 11 processes / 7 states / 14 skills / 4 commands / 15 fragments / 20 smoke checks (README, system-architecture:8/:32, component-specifications:34 «5 manifests», orchestrate SKILL, test checklists). **1 analogue found:** README verification prompts omit `.claude-plugin/plugin.json` from BOTH manifest enumerations — §7 «Plugin manifests» (:510–512) and code-reviewer prompt §2 (:561) list 4 of 5. Hand-authored sections (outside GENERATED markers 252–286). Wave-1 historical records («8 checks» etc.) are NOT defects (constraint 4). | **README analogue folded into TSK-033** (W5.5 L3 block). |
+| **L4** (questions/JSON contract divergence) | `{id,text,type}` exists ONLY in business-analyst.md:40–41; all 12 agents share the `{question,options}` Ask-User shape — no other divergent format. P1 relay surfaces mapped: workflow.yaml comment :192–207; `user_interaction.md` (INCLUDE'd ONLY into run.md.tmpl:150); one-line summaries in full/research/diagnose templates + GEMINI.md.tmpl:76 (no format detail → no change needed there). Smoke: `questions` is envelope (RESULT_ENVELOPE :483); check_ba_contract needles only the YAML P2 FALLBACK phrases (untouched by the note); no P1-format needle exists. | **Mapping note per D2**, placed in BA + user_interaction.md + YAML P1 comment; needle phrases preserved. |
+
+**Observation (no edit, not wave scope):** `.wf-orc/artifacts/implementation/` also holds ad-hoc `implementation-plan-wave{3,4}.md` working files not listed in FILE_STRUCTURE's implementation/ tree. That area is gitignored/disposable and no agent File Naming Notes claims those names — optional follow-up for the artifact-path contract test (W4-FUZZ), NOT a defect of the L2 class (which concerns documented contract surfaces).
+
+## W5.4 TSK-032 — M1 real wait semantics (wave 1, ~8 turns)
+
+**Files (edit ONLY these 2 sources):** `templates/fragments/orchestrator_verification_protocol.md`, `templates/commands/research-diagnose.md.tmpl`. Generated renders (via generator only): run.md, full.md, research.md (fragment INCLUDE at run.md.tmpl:54 / full.md.tmpl:57 / research.md.tmpl:41) + research-diagnose.md (adapted inline copy).
+
+**Edit 1 — fragment, Step 2 Qwen block, `status === "running"` branch (:40–43).** Replace the fabricated await statement with notification-driven semantics. Binding replacement (CI may adapt wording, not semantics):
+
+```javascript
+} else if (myAgent.status === "running") {
+  // Agent still running — there is NO blocking wait tool on either platform.
+  // Yield this turn; the completion notification for result.task_id arrives
+  // in a later turn. Re-check the list_agents roster then if needed.
+  return; // resume verification when the notification arrives
+}
+```
+
+**Edit 2 — fragment, illustrative-pseudocode note.** Insert after the intro CRITICAL paragraph (before `### Step-by-Step Verification`):
+
+```markdown
+> **Illustrative pseudocode:** the JavaScript blocks describe control flow, not literal API calls. Helper names (`parse_json`, `sleep`, `apply_context_scoping`, `evaluate_condition`, `apply_priorities`, `launch`, `buildPrompt`) are NOT platform tools. Real platform mechanisms referenced: `agent`/`Agent` (launch), `list_agents` (Qwen roster), completion notifications (both platforms — waiting is notification-driven, never a tool call).
+```
+
+**Edit 3 — diagnose template, adapted Step 2 Qwen block (:107–109).** Same branch replacement as Edit 1 (code-reviewer context; keep the surrounding adapted prose).
+
+**Edit 4 — diagnose template, one-line note** before its Step 1 launch block:
+
+```markdown
+> **Illustrative pseudocode:** helper names (`parse_json`, `sleep`) are NOT platform tools; real mechanisms are `agent`/`Agent`, `list_agents` (Qwen roster), and completion notifications.
+```
+
+**Do NOT touch:** the Claude blocks (already real semantics), Platform-Specific Notes, retry/backoff block (`sleep` is covered by the note), Common Mistakes, Diagnostic Commands (real shell), Summary Checklist. GEMINI.md.tmpl does not INCLUDE this fragment → GEMINI/AGENTS content unchanged by TSK-032.
+
+**Acceptance (task file + these):**
+- `grep -rn "<M1 identifier>" templates/ commands/ agents/ skills/ docs/ workflow.yaml` → **0 hits** (identifier verbatim in TSK-032/audit §5; this plan deliberately does not reproduce it — keep it that way in ALL wave edits and reports placed under docs/).
+- Both sources carry real wait semantics consistent with surrounding prose + the illustrative note; all 4 commands updated via generator only.
+- Regen ×2 zero drift; `cmp GEMINI.md AGENTS.md`; smoke 20/20 exit 0 (check_diagnose needles unaffected); tree clean.
+- One local commit; NO push; installed untouched.
+
+## W5.5 TSK-033 — L1–L4 docs/inventory cluster + extension analogues (wave 2, ~12 turns, after TSK-032)
+
+One commit covering all items below + regeneration. Source files disjoint from TSK-032 except shared regen surfaces.
+
+### L1 — Phase-1 launch attribution
+
+**File:** `templates/fragments/phase1_aggregation.md:3` (renders ONLY into `commands/wf-orc/run.md` — INCLUDE at run.md.tmpl:56; verify render set via generator). Replace the sentence's attribution (old wording quoted in TSK-033/audit §5 L1) with:
+
+```markdown
+Phase 1 audits (security, UI/UX, data) are **requested by** `architecture-planner` (result flags) and **launched by the orchestrator** based on the architecture document. They may all be needed, none, or any subset.
+```
+
+Must stay consistent with the fan-out sentence at :6 («the orchestrator launches all matching auditors in one message») — unchanged. No other fragment carries the wrong attribution (census W5.3; BA:122 «launched by the orchestrator» is correct).
+
+### L2 + extension — workflow.yaml inventory (file_conventions ONLY) + FILE_STRUCTURE
+
+All edits in `file_conventions.agent_file_responsibilities` (section :1578+). Neither the generator nor smoke parses this section (verified) → zero generated-surface impact; regen still run per convention. `yaml.safe_load` must stay valid.
+
+1. **data-engineering-architect creates** — insert BEFORE the findings entry (:1642), matching FILE_STRUCTURE tree order:
+   `- .wf-orc/artifacts/data/data-findings-report.md (working artifact)`
+2. **performance-analyst creates** — add the missing final doc (near the benchmarks entry):
+   `- docs/performance/optimization-recommendations.md (final documentation)`
+3. **Variant-family alignment (PM precedent :1598)** — convert these exact-name entries to wildcard + variant annotation:
+   - CI :1651 → `- .wf-orc/artifacts/implementation/implementation-report*.md (working artifact; task-specific variant implementation-report-<TSK-ID>.md)`
+   - PA :1685 → `- .wf-orc/artifacts/performance/profiling-report*.md (working artifact; task-specific variant profiling-report-<TSK-ID>.md)`
+   - PA :1686 → `- .wf-orc/artifacts/performance/load-test-results*.md (working artifact; task-specific variant load-test-results-<TSK-ID>.md)`
+   - devops :1699 → `- .wf-orc/artifacts/infrastructure/infrastructure-review*.md (working artifact; task-specific variant infrastructure-review-<TSK-ID>.md)`
+4. **FILE_STRUCTURE.md data-agent placement (:192–195)** — add:
+   `- **Data findings report** (working): `.wf-orc/artifacts/data/data-findings-report.md``
+   (tree :132 already lists it; this makes all three sources fully agree).
+
+**Acceptance:** `grep -c data-findings-report workflow.yaml` ≥ 1; `grep -c optimization-recommendations workflow.yaml` ≥ 1; programmatic 3-source cross-check (YAML × FILE_STRUCTURE × agents' File Naming Notes) passes for ALL families incl. the 4 variants (TSK-028 precedent); DSL sections byte-unchanged (`git diff workflow.yaml` touches only file_conventions + P1 comment); smoke 20/20.
+
+### L3 + extension — manifest enumerations
+
+1. **`docs/architecture/system-architecture.md:20`** — replace the MANIFESTS line (old wording double-counts Hermes; see audit §5 L3) with:
+   `MANIFESTS (version-synced): gemini-extension.json + 4 plugin manifests (.claude-plugin, .codex-plugin, .cursor-plugin, .hermes-plugin) — 5 manifests total`
+   The actual version-synced file set is unchanged (smoke check 4 unaffected). Do NOT touch the historical «Changes introduced by this wave» section or any other wave-1 doc.
+2. **README.md :510–512 (§7 Plugin manifests) and :561 (code-reviewer prompt §2)** — add `.claude-plugin/plugin.json` to both enumerations (currently 4 of 5). Hand-authored sections, outside GENERATED markers (252–286) — direct edit allowed. No other README count claim changes.
+
+**Acceptance:** MANIFESTS line reads as exactly 5; no live surface claims 6; both README lists enumerate all 5 manifests; README tree ≡ disk (no files added/removed).
+
+### L4 — questions mapping note (D2)
+
+Three placements; existing P1 needle phrases («Extract the `questions` array», «Re-launch the SAME agent», «User answers: q1='…'», P2 FALLBACK phrases) stay byte-intact — insert, don't rewrite.
+
+1. **`templates/fragments/user_interaction.md`** — after Relay Protocol step 6 (end of the numbered list, before the business-analyst task_type paragraph), add:
+
+```markdown
+**Question-format mapping (orchestrator relay):** agent results carry `questions` in one of two shapes — the Ask-User shape `{question, options:[{label, description}]}` (all 12 agents) or the BA interview shape `{id, text, type}` (business-analyst interview rounds). Both are agent→orchestrator result contracts, NOT tool-call payloads. At relay time the orchestrator maps them into the live question tool (`ask_user_question` / `AskUserQuestion`: `{question, header, options(2-4)}`): `question`/`text` → `question`; synthesize a short `header`; `options` → tool options (normalize to 2–4). Open text questions (`type:"text"`, no options) get synthesized plausible options or rely on the tool's automatic free-text «Other» escape. Interview `id`s (q1, q2, …) correlate answers in the relaunch prompt.
+```
+
+2. **`agents/business-analyst.md`** — in the User Interaction Protocol section, after the relaunch-prompt line (~:48), add:
+
+```markdown
+**Relay mapping:** the interview `{id, text, type}` shape is the agent→orchestrator result contract. The orchestrator transforms it into the live `ask_user_question`/`AskUserQuestion` payload `{question, header, options(2-4)}` at relay time (`text`→`question`, synthesized `header`; open text questions rely on the automatic free-text «Other» escape); your `id`s correlate the answers in the relaunch prompt. Do NOT emit tool-call payloads yourself — option-based decisions use the Ask User When Uncertain shape below.
+```
+
+3. **`workflow.yaml` P1 comment block** — insert new comment lines immediately AFTER the step-4 line («When a result no longer carries needs_user_input, evaluate transitions normally.»), keeping ALL existing P1 lines byte-unchanged:
+
+```yaml
+#        Question-format mapping: agent `questions` arrive as {question, options}
+#        (Ask-User shape, all agents) or {id, text, type} (BA interview shape).
+#        The orchestrator maps them to the live tool payload {question, header,
+#        options(2-4)}: text/question → question, synthesize header, normalize
+#        options to 2-4; open text questions rely on the automatic free-text
+#        «Other» escape. Interview ids correlate answers in the relaunch prompt.
+```
+
+The one-line relay summaries (full/research/diagnose templates, GEMINI.md.tmpl:76) carry no format detail → unchanged. After edit: verify P1 needle phrases identical across YAML/fragment/run.md (manual needle check, audit §2.4 precedent); smoke check_ba_contract unaffected.
+
+**TSK-033 wave acceptance:** regen ×2 zero drift; GEMINI ≡ AGENTS; smoke 20/20 exit 0; tree clean; historical surfaces empty diff; one local commit; NO push; installed untouched.
+
+## W5.6 TSK-034 — atomic bump 0.6.9 → 0.6.10 (wave 3, LAST implementation task, ~6 turns)
+
+Per README Step 6 (:415–437). Baseline census (verified 2026-12-04): exactly **8 live surfaces** carry 0.6.9; README/GEMINI/AGENTS/FILE_STRUCTURE/docs-architecture/orchestrate-SKILL carry NO live current-version claim (only historical RELEASE pointers + illustrative 0.6.3→0.6.4 sed examples — leave untouched). Re-verify by grep at implementation time.
+
+| # | Surface | Anchor | Form |
+|---|---|---|---|
+| 1 | `workflow.yaml` | :2 | `version: "0.6.10"` (quoted) |
+| 2 | `gemini-extension.json` | :4 | `"version": "0.6.10"` |
+| 3 | `.claude-plugin/plugin.json` | :5 | `"version": "0.6.10"` |
+| 4 | `.codex-plugin/plugin.json` | :4 | `"version": "0.6.10"` |
+| 5 | `.cursor-plugin/plugin.json` | :5 | `"version": "0.6.10"` |
+| 6 | `.hermes-plugin/plugin.yaml` | :2 | `version: 0.6.10` (unquoted) |
+| 7 | `tests/qwen-compatibility-test.md` | :8 | `- **wf-orc version:** 0.6.10` |
+| 8 | `tests/claude-compatibility-test.md` | :8 | `- **wf-orc version:** 0.6.10` |
+
+Generator embeds no version (TSK-029 precedent) → regen ×2 zero drift expected; run it anyway. Do NOT create RELEASE-0.6.10.md (tech-docs-writer at docs stage). Historical surfaces (RELEASE-0.6.6…0.6.9.md, tasks/done/, docs/audits/, docs/reviews/) byte-IMMUTABLE.
+
+**Acceptance:** smoke 20/20 (check 4 version agreement ×8); regen ×2 zero drift; GEMINI ≡ AGENTS; ONE atomic local commit, LAST implementation task; NO push / NO extension update / NO Claude install; installed stays 0.6.9.
+
+## W5.7 Ordering, commits, regeneration
+
+Sequential waves (shared regeneration surfaces; source files disjoint):
+
+1. **TSK-032** → commit `fix(templates): real wait semantics + illustrative-pseudocode note in verification protocol (TSK-032, M1)`
+2. **TSK-033** → commit `fix(docs): phase1 attribution + artifact inventory completion + manifest enumerations + questions mapping note (TSK-033, L1-L4 + extension analogues)`
+3. **TSK-034** → commit `chore(release): bump version to 0.6.10 (TSK-034, Q1=A)`
+
+After EVERY task: `python3 scripts/generate_all.py` ×2 → second run zero diff; `cmp GEMINI.md AGENTS.md`; `python3 tests/test_smoke.py` → 20/20 exit 0; `git status` clean after commit. Expected regenerated diffs: TSK-032 → 4 commands (run/full/research/research-diagnose); TSK-033 → run.md only (phase1 + user_interaction fragments render into run.md; BA agent + FILE_STRUCTURE + system-architecture + README hand-authored sections are direct edits); TSK-034 → none (no version in generated output). GEMINI/AGENTS content unchanged across the whole wave (no GEMINI.md.tmpl edit planned).
+
+## W5.8 Wave-level acceptance criteria
+
+- All 5 audit findings + 6 extension analogues (W5.3: L2 ×5 incl. FILE_STRUCTURE placement line, L3 ×1 README) dispositioned in TSK-032/033; coverage 5/5 + class-complete.
+- M1 identifier grep over `templates/ commands/ agents/ skills/ docs/ workflow.yaml` → 0 hits.
+- `grep -c data-findings-report workflow.yaml` ≥ 1; 3-source inventory agreement programmatic check passes.
+- No live surface claims 6 manifests; both README verification lists enumerate 5.
+- P1 needle phrases intact across YAML/fragment/commands; mapping note present in 3 placements.
+- DSL: `git diff 0c367a7..HEAD -- workflow.yaml` shows changes ONLY in file_conventions, P1 comment, version field — 45 conditions / 10 counters / 7 states / 11 processes / flag_registry / header map byte-unchanged.
+- Smoke 20/20 (check count unchanged), pytest 20 passed; generator ×2 zero drift; GEMINI ≡ AGENTS.
+- Historical surfaces: `git diff 0c367a7..HEAD -- docs/reference/RELEASE-*.md tasks/done/ docs/audits/ docs/reviews/` EMPTY.
+- 3 local commits, NO push; installed copies untouched (0.6.9); no `.env`; no deletions; tree clean.
+
+## W5.9 Risk notes
+
+1. **Regeneration diff shape:** TSK-032 changes the shared fragment → 3 commands + the adapted diagnose copy; review by semantics (running-branch + note), not line-by-line. The note adds ~2 lines per command — token-budget impact negligible (<0.5%).
+2. **Needle fragility:** L4 inserts into the P1 comment block — insert AFTER existing lines, never reflow them; smoke check_ba_contract + audit needle checks depend on exact phrases.
+3. **Inventory wildcard semantics:** converting exact names to `*` families matches FILE_STRUCTURE/PM precedent; no consumer parses these strings programmatically today (verified) — the future artifact-path contract test (W4-FUZZ) will.
+4. **Over-reach guards:** do NOT actualize wave-1 historical counts («8 checks»), do NOT touch ADR-001…009, do NOT add the M1 identifier to any docs/ surface (incl. implementation reports placed there — reports go to `.wf-orc/artifacts/implementation/`, gitignored).
+5. **Version sweep:** historical 0.6.9 references (RELEASE pointers, gitCommit convention records) legitimately remain — bump ONLY the 8 live surfaces.
+6. **SPOF posture unchanged:** generator + workflow.yaml validity remain the single points of failure, guarded by smoke checks 1–3/6; this wave adds no new failure mode (docs/inventory only).
+
+## W5.10 Phase 1 audit decision
+
+- `security_requirements_exist: false` — no auth, secrets, network, PII, input-handling or compliance surface changes. Edits are prose/pseudocode wording, YAML inventory comments, manifest version strings. The M1 fix REMOVES a nonexistent-tool call instruction; no new trust boundary.
+- `ui_needed: false` — no user interface; all surfaces are CLI/docs/config.
+- `data_design_needed: false` — no ETL, data model, schema or query work; the `file_conventions` inventory is documentation metadata, not a data pipeline.
+- `deployment_only: false` — template/docs/YAML edits required (code-implementer path).
+
+**No specialized audits needed** → proceed directly to code-implementer (T13) after this plan. Standard pipeline continues: CR → test+perf → devops → TDW → PM. Deploy (W5-D1) remains DEFERRED — separate user authorization, post-workflow.
