@@ -217,6 +217,7 @@ A project management task is **DONE** only when ALL of the following are true. R
 
 **Project management artifact paths** (working artifacts go in `.wf-orc/artifacts/`):
 - Task ID format: `TSK-<NNN>` prefix
+- TSK numbering: next number = max existing across `tasks/backlog.md` (ALL statuses/waves) + `tasks/active/` + `tasks/done/` + `tasks/archive/`, + 1; numbers never reused (FILE_STRUCTURE rule 5) — scanning only `tasks/active/` is insufficient (age-based archiving moves tasks out of it)
 - Workflow completion report: `.wf-orc/artifacts/workflow/workflow-complete.md` (or `.wf-orc/artifacts/workflow/workflow-complete-<TSK-ID>.md` for task-specific completion reports)
 - Document review state: `.wf-orc/artifacts/context/doc-review-state.md` (mandatory fixed name for multi-round doc reviews)
 

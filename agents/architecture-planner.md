@@ -173,7 +173,7 @@ An architecture task is **DONE** only when ALL of the following are true. Return
 
 **Architecture documentation paths** (all files go in `docs/architecture/`):
 - Fixed-name files (mandatory): `docs/architecture/system-architecture.md`, `docs/architecture/implementation-plan.md`, `docs/architecture/data-flow.md`, `docs/architecture/component-specifications.md`
-- ADRs: `docs/architecture/adrs/ADR-<NNN>_<slug>.md` (sequential numbers, never reused)
+- ADRs: `docs/architecture/adrs/ADR-<NNN>_<slug>.md` (sequential numbers, never reused) — next number = max existing in `docs/architecture/adrs/` (+ ADR ids cited in `docs/architecture/*.md` / backlog), + 1
 - `docs/requirements/` is immutable — never modify existing TZ files
 
 **Why this matters:** All architecture documentation must be in `docs/architecture/` for discoverability and consistency. Never place these files in the project root.

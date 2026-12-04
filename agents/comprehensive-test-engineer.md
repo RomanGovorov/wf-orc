@@ -188,7 +188,7 @@ For each code unit: happy path, edge cases, error handling, state changes. Tests
 ## File Naming Notes
 
 - Test files: `test/unit/test_<component>.py`, `test/integration/test_<component>_<scenario>.py`, `test/e2e/test_<scenario>.py`
-- Bug reports: `.wf-orc/artifacts/testing/bug-reports/BUG-<NNN>_<slug>.md` (sequential, never reused)
+- Bug reports: `.wf-orc/artifacts/testing/bug-reports/BUG-<NNN>_<slug>.md` (sequential, never reused) — next number = max existing in `.wf-orc/artifacts/testing/bug-reports/` (+ BUG ids cited in test reports), + 1
 - Test artifacts: `.wf-orc/artifacts/testing/test-report.md`, `.wf-orc/artifacts/testing/coverage-report.md`
 - Final documentation (stays in docs/): `docs/testing/test-plan.md`
 - Integration conftest: DB sessions + API clients. E2E conftest: browser fixtures + server startup

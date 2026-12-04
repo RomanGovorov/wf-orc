@@ -463,7 +463,7 @@ my-plugin/
 
 | Аспект | Claude Code | Qwen Code |
 |--------|-------------|-----------|
-| **Manifest** | `.claude-plugin/plugin.json` | `.qwen-extension/manifest.json` |
+| **Manifest** | `.claude-plugin/plugin.json` | `qwen-extension.json` (автогенерация из `gemini-extension.json` при установке) |
 | **Обязательные поля** | Только `name` | `name`, `version`, `description` |
 | **Компоненты** | Skills, Agents, Commands, Hooks, MCP, LSP, Output Styles, Workflows, Themes, Monitors, Executables | Skills, Agents, Commands, Hooks, MCP Servers, Settings |
 | **User config** | `userConfig` schema | `settings` с типами |

@@ -625,3 +625,156 @@ After EVERY task: `python3 scripts/generate_all.py` ×2 → second run zero diff
 - `deployment_only: false` — template/docs/YAML edits required (code-implementer path).
 
 **No specialized audits needed** → proceed directly to code-implementer (T13) after this plan. Standard pipeline continues: CR → test+perf → devops → TDW → PM. Deploy (W5-D1) remains DEFERRED — separate user authorization, post-workflow.
+
+---
+
+# Wave 6 — thirteenth independent audit fixes (TSK-036…037, target v0.6.11)
+
+**Author:** architecture-planner | **Date:** 2026-12-04 | **Baseline:** main @ `b449cbb` == `github/main`, tree clean, v0.6.10 (installed Qwen 0.6.10 / Claude 0.6.9 — read-only this wave)
+**Inputs:** `.wf-orc/artifacts/diagnostics/diagnostic-fresh-audit-13-2026-12-04.md` (rating A/95.8; 0 CRITICAL / 0 HIGH / 0 MEDIUM / 2 LOW), `tasks/backlog.md` Wave 6 section (APPROVED, Q1=A PM round 2), `tasks/active/TSK-036…037`.
+**Document relationship:** sections 1–12 (wave 1) and the Wave 5 section above are HISTORICAL records — byte-unchanged by this append. Wave-2/3/4 plans live in `.wf-orc/artifacts/implementation/` (working artifacts). This Wave 6 section is the live plan for TSK-036…037.
+**User decision (binding):** Q1=A — bump 0.6.10→0.6.11 inside the wave, repo-only (TSK-037 LAST implementation task, one local commit, NO push). Deploy = W6-D1 (TSK-038 RESERVED), DEFERRED, separate authorization; TSK-038 file created at Phase 7 closure.
+
+> **Anchor convention + token hygiene (binding):** line anchors are baseline-relative (HEAD `b449cbb`) — re-grep the quoted citation before editing; lines SHIFT as edits land. The verbatim L1 wrong manifest path is deliberately NOT reproduced in this plan (TSK-036 AC1 greps `docs/` for it — a verbatim quote here would self-match and fail acceptance). Old wording lives in `tasks/active/TSK-036` §A and audit §5 L1 (gitignored surfaces); the implementation report (also gitignored) MAY quote it. Keep it out of every docs/-placed wave edit and report. All TSK-036 agent edits are single-line, insert-only or extend-in-place; no section restructure, no result-flag/DoD wording changes.
+
+## W6.1 Hard constraints (apply to every wave-6 task)
+
+1. **Repo-only:** NO `git push`, NO `qwen extensions update`, NO Claude install. Installed copies untouched (Qwen 0.6.10, Claude 0.6.9). No `.env` changes. No deletions.
+2. **DSL frozen:** 45 transition conditions / 10 counters / states / processes / flag_registry / header Condition Evaluation Map BYTE-UNCHANGED. `workflow.yaml` is NOT touched by TSK-036 at all; TSK-037 edits ONLY the `version:` field (:2).
+3. **Historical surfaces byte-immutable:** `docs/reference/RELEASE-0.6.6…0.6.10.md`, `tasks/done/`, `docs/audits/`, `docs/reviews/`, prior audit artifacts under `.wf-orc/artifacts/diagnostics/`, `docs/architecture/adrs/` (ADR-001…009), wave-1…5 plan sections.
+4. **Hand-authored vs generated:** `agents/*.md` and `docs/reference/*.md` are hand-authored → direct edit (generator embeds NEITHER — verified: `scripts/generate_all.py` reads only workflow.yaml + `templates/`). Generated surfaces (`GEMINI.md`, `AGENTS.md`, `commands/*`, README marker blocks) change ONLY via `python3 scripts/generate_all.py`; no template edit is planned this wave → zero generated diff expected; regen ×2 still mandatory.
+5. **No version bump inside TSK-036**; the bump belongs exclusively to TSK-037 (8 surfaces, W6.5).
+6. Smoke 20/20 + regen ×2 zero drift + `cmp GEMINI.md AGENTS.md` before EVERY commit; working artifacts → `.wf-orc/artifacts/`, nothing new in repo root; task files/backlog gitignored (no closure commit needed).
+
+## W6.2 Design decisions (binding)
+
+**D1 — Scope confirmed, NOT extended (PM pre-verified scope holds).** The mandated numbering-class sweep («never reused»/numbering/sequential over all 12 agents) confirms exactly 2 rule-citing agents without a scan procedure (AP ADR, CTE BUG) + PM itself (L2). BA already has the procedure — wording precedent, byte-unchanged. The extended pattern sweep (W6.3) surfaces adjacent gaps (auditors' PHASE findings, TDW runbooks, CLAUDE-doc required-fields row) — all dispositioned as follow-ups, NOT fixed this wave: TSK-036 AC6 binds the diff to exactly 4 files, the backlog is APPROVED at that scope, and wave-4 decision-5 («scope = confirmed defects, не раздувай») applies.
+
+**D2 — No new ADR.** Wave 6 makes no architectural decision: no DSL/contract/structure change, no new component, no pattern selection. It brings documentation into line with the EXISTING convention (FILE_STRUCTURE rule 5, itself byte-unchanged). Rationale recorded here + in the implementation reports; ADR numbering stays at 009.
+
+**D3 — Token economy + needle safety (verified against tests/test_smoke.py).** Each agent addition is ONE bullet/line extension. Smoke check 15 (`agent_contract`, :493–517) counts backticked tokens ONLY if bare identifiers (`_IDENTIFIER_RE.fullmatch`); every new backtick token in W6.4 is a path (contains `/` or `.`) → zero flag-contract impact; the REVERSE linter reads fenced-JSON keys only — no JSON block is touched. No smoke check reads File Naming Notes prose or the CLAUDE-doc table; check 5's colon-form scan of `docs/reference/*.md` is unaffected (no `research:diagnose` string introduced). `"forced": true` variants, DoD sections, Result Format blocks: untouched. Total growth: +3 lines across 3 live agent surfaces — negligible token impact.
+
+**D4 — Follow-ups recorded (NOT scheduled this wave):** W6-FU1 (auditors' PHASE numbering guidance) and W6-FU2 (CLAUDE-doc required-fields row) — evidence and rationale in W6.3. PM to triage into a future docs wave; neither is a regression risk for wave 6.
+
+## W6.3 Bug Fix Extension Protocol — sweep results (mandatory, completed 2026-12-04)
+
+**L1 class (wrong manifest/path names), bounded census** — `manifest\.json` and `\.qwen-extension` greps over live surfaces (docs/reference/ incl. historical, docs/architecture/, agents/, commands/, templates/, skills/, tests/, README.md, workflow.yaml):
+
+| Surface | Result | Disposition |
+|---|---|---|
+| `docs/reference/CLAUDE-CODE-OFFICIAL-REQUIREMENTS.md:466` | §4.3 Manifest row, Qwen cell names a nonexistent `.qwen-extension/` directory + manifest file (verbatim wrong path in TSK-036 §A / audit §5 L1) — the ONLY wrong-name hit; acceptance-grep baseline = 1 | **Fix in TSK-036** (W6.4 edit 1) |
+| `docs/reference/QWEN-CODE-OFFICIAL-REQUIREMENTS.md:276` | «qwen-extension.json (обязательно — манифест)» — correct counter-evidence | unchanged |
+| Installed layout (read-only check) | `~/.qwen/extensions/wf-orc/qwen-extension.json` EXISTS; no `.qwen-extension/` directory | confirms L1 |
+| `.qwen-extension-install.json` mentions: AUDIT_CHECKLIST.md:216, RELEASE-0.6.9.md:78, RELEASE-0.6.10.md:71, README.md:188 | REAL, different installed-metadata file — correct as written | **out of scope, untouched** (historical surfaces immutable) |
+| agents/ commands/ templates/ skills/ docs/architecture/ | 0 hits | clean |
+
+**Numbering class (FILE_STRUCTURE:237 rule 5: ADRs, BUGs, PHASE findings, TSKs), census over ALL 12 agents** (`never reused|numbering|sequential` + extended `NNN|PHASE|next number|next available`):
+
+| Agent | Surface state | Disposition |
+|---|---|---|
+| project-manager :219 | `TSK-<NNN>` pattern; NO rule citation, NO procedure | **L2 fix** (W6.4 edit 2) |
+| architecture-planner :176 | ADR rule cited («sequential numbers, never reused»), NO scan procedure | **analogue fix** (edit 3) |
+| comprehensive-test-engineer :191 | BUG rule cited («sequential, never reused»), NO scan procedure | **analogue fix** (edit 4) |
+| business-analyst :294 | TZ procedure present («scan existing docs/requirements/ for next available number») | **wording precedent — byte-unchanged** |
+| security-auditor :214, ui-ux-accessibility-specialist :157, data-engineering-architect :224 | `PHASE<1\|2>-<NNN>` filename patterns; NO rule citation, NO procedure | **W6-FU1 follow-up** (rationale below) |
+| tech-docs-writer :142/:152 | `runbook-<NNN>` pattern | out of rule-5 class (runbooks NOT enumerated in rule 5) — observation only, no action |
+| code-reviewer, code-implementer, devops-infrastructure-engineer, performance-analyst | no NNN registry patterns | clean |
+
+**PM pre-verified scope: CONFIRMED.** Under the mandated grep, no agent beyond AP/CTE cites the numbering rule without a procedure. The auditors' PHASE gap is a DIFFERENT surface state (filename pattern only, no rule claim → no internal contradiction on the trusted surface) with lower risk: findings are per-run working artifacts (gitignored/disposable), PHASE1/PHASE2 prefixes split the namespace, and there is NO active→done→archive move lifecycle (L2's actual failure scenario). Fixing them now would breach TSK-036 AC6 (exactly 4 files) and the APPROVED backlog → **W6-FU1**: one line per auditor, same style as W6.4, future docs wave.
+
+**Out-of-class observation → W6-FU2:** `CLAUDE-CODE-OFFICIAL-REQUIREMENTS.md:467` («Обязательные поля» row) claims Qwen requires `name`, `version`, `description`; `QWEN-CODE-OFFICIAL-REQUIREMENTS.md:326–331` lists required = `name` + `version` only (`description` is not a manifest field there). Class = required-field claims, NOT manifest/path names → NOT fixed this wave (launch constraint: L1 class and other classes not extended). Evidence anchored here for PM triage.
+
+## W6.4 TSK-036 — binding edits (4 files, ONE local commit)
+
+**Edit 1 — L1, `docs/reference/CLAUDE-CODE-OFFICIAL-REQUIREMENTS.md:466` (§4.3 «Плагины/Расширения», the `| **Manifest** |` row).** Replace the whole line with (binding; old line quoted verbatim in TSK-036 §A — do NOT reproduce it in any docs/-placed surface):
+
+```
+| **Manifest** | `.claude-plugin/plugin.json` | `qwen-extension.json` (автогенерация из `gemini-extension.json` при установке) |
+```
+
+3 columns preserved; Claude cell byte-identical; §4.3 not restructured; no other row touched (the :467 required-fields row is W6-FU2, out of scope).
+
+**Edit 2 — L2, `agents/project-manager.md`, File Naming Notes (:216): insert ONE bullet immediately AFTER `- Task ID format: \`TSK-<NNN>\` prefix` (:219), inside the «Project management artifact paths» block:**
+
+```
+- TSK numbering: next number = max existing across `tasks/backlog.md` (ALL statuses/waves) + `tasks/active/` + `tasks/done/` + `tasks/archive/`, + 1; numbers never reused (FILE_STRUCTURE rule 5) — scanning only `tasks/active/` is insufficient (age-based archiving moves tasks out of it)
+```
+
+Insert-only; the Task ID format bullet and all other lines byte-unchanged. Consistent with FILE_STRUCTURE:237 rule 5 (rule text NOT edited) and PM's own wave-6 intake practice (TSK-036 «Numbering provenance»). Lowercase «never reused» is deliberate — AC2's grep is case-sensitive.
+
+**Edit 3 — analogue, `agents/architecture-planner.md:176`: extend the existing ADR bullet IN PLACE (original text stays a byte-identical prefix):**
+
+```
+- ADRs: `docs/architecture/adrs/ADR-<NNN>_<slug>.md` (sequential numbers, never reused) — next number = max existing in `docs/architecture/adrs/` (+ ADR ids cited in `docs/architecture/*.md` / backlog), + 1
+```
+
+**Edit 4 — analogue, `agents/comprehensive-test-engineer.md:191`: extend the existing BUG bullet IN PLACE (same pattern):**
+
+```
+- Bug reports: `.wf-orc/artifacts/testing/bug-reports/BUG-<NNN>_<slug>.md` (sequential, never reused) — next number = max existing in `.wf-orc/artifacts/testing/bug-reports/` (+ BUG ids cited in test reports), + 1
+```
+
+**Do NOT touch:** `agents/business-analyst.md` (byte-unchanged precedent), any Result Format / DoD / forced-variant block, FILE_STRUCTURE.md, workflow.yaml, any version surface, any historical surface, `.qwen-extension-install.json` mentions.
+
+**Acceptance (task file AC1–7 + these):**
+- TSK-036 AC1 wrong-manifest-path grep over `docs/ agents/ commands/ templates/ README.md` → **0 hits** (baseline = 1, verified; this plan contains no verbatim match by design); table renders as valid markdown (3 columns).
+- `grep -n "numbering\|sequential\|never reused" agents/project-manager.md` → ≥1 hit in File Naming Notes naming all four scan sources (backlog + active + done + archive) + the never-reused rule.
+- AP + CTE bullets carry the scan procedure; `git diff --stat` shows exactly the 4 intended files (CLAUDE doc + PM + AP + CTE); BA byte-unchanged.
+- Smoke 20/20 exit 0 BEFORE and AFTER edits; regen ×2 zero drift (`git status --porcelain` shows only the 4 intended files); `cmp GEMINI.md AGENTS.md` identical.
+- Implementation report → `.wf-orc/artifacts/implementation/implementation-report-TSK-036.md` (include this sweep's dispositions; may quote the old path verbatim — gitignored).
+
+## W6.5 TSK-037 — atomic bump 0.6.10 → 0.6.11 (LAST implementation task, ONE commit)
+
+Baseline census RE-VERIFIED at `b449cbb` (2026-12-04): exactly 8 surfaces carry 0.6.10, at the exact lines below. Formats binding (quoted/unquoted/needle):
+
+| # | Surface | Anchor | Current → Target |
+|---|---|---|---|
+| 1 | `workflow.yaml` | :2 | `version: "0.6.10"` → `version: "0.6.11"` (quoted; ONLY line touched in the file) |
+| 2 | `gemini-extension.json` | :4 | `"version": "0.6.10"` → `"0.6.11"` |
+| 3 | `.claude-plugin/plugin.json` | :5 | same |
+| 4 | `.codex-plugin/plugin.json` | :4 | same |
+| 5 | `.cursor-plugin/plugin.json` | :5 | same |
+| 6 | `.hermes-plugin/plugin.yaml` | :2 | `version: 0.6.10` → `version: 0.6.11` (UNQUOTED) |
+| 7 | `tests/qwen-compatibility-test.md` | :8 | `- **wf-orc version:** 0.6.10` → `0.6.11` (exact needle) |
+| 8 | `tests/claude-compatibility-test.md` | :8 | same needle |
+
+Expected diffstat: **8 files, +8/−8** (TSK-034 precedent). OUT of scope: README (illustrative 0.6.3→0.6.4 sed examples + historical RELEASE pointers), this plan's wave-5 records, `RELEASE-0.6.11.md` + README tree line (TDW docs stage), generated surfaces (carry no version — verify, don't hand-edit), historical surfaces, installed copies.
+
+**Acceptance:** `grep -rn "0\.6\.10"` over the 8 files → 0 hits; smoke 20/20 (check 4 `check_versions` green); regen ×2 zero drift; GEMINI ≡ AGENTS; ONE atomic local commit, LAST implementation commit of wave 6; NO push/update/install; report → `.wf-orc/artifacts/implementation/implementation-report-TSK-037.md`; post-commit state recorded for devops/TDW: repo 0.6.11, installed Qwen 0.6.10 / Claude 0.6.9, local commits ahead of `github/main` — W6-D1 DEFERRED runbook at devops stage.
+
+## W6.6 Ordering, commits, regeneration
+
+1. **TSK-036** (4 hand-authored files) → commit `fix(docs): correct Qwen manifest name + explicit TSK/ADR/BUG numbering procedures (TSK-036, L1+L2 + analogues)`
+2. **TSK-037** (8 version surfaces, after TSK-036 committed) → commit `chore(release): bump version to 0.6.11 (TSK-037, Q1=A)`
+
+This Wave 6 plan append (AP input artifact, tracked surface) rides along in the **TSK-036 commit** — wave-5 precedent (plan append counted in the wave diffstat, 21 files). TSK-036 AC6's «exactly 4 files» counts the FIX files; the commit itself carries 4 fix files + this plan. No third commit; tree clean after each.
+
+After EVERY task: `python3 scripts/generate_all.py` ×2 (second run zero diff), `cmp GEMINI.md AGENTS.md`, `python3 tests/test_smoke.py` → 20/20 exit 0, tree clean after commit. Expected regenerated diff: **NONE** for both tasks (no template edit; generator embeds neither agents/*.md nor docs/reference/*.md; version not embedded in generated output — TSK-029/034 precedent). GEMINI/AGENTS content unchanged across the whole wave. NO push at any point.
+
+## W6.7 Wave-level acceptance criteria
+
+- 2/2 audit findings + 2 confirmed analogues fixed; coverage ≡ backlog map (L1→036, L2→036 + AP/CTE); sweep dispositions (W6-FU1/FU2, runbooks observation) recorded in the implementation report.
+- TSK-036 AC1 wrong-manifest-path grep → 0 hits; `.qwen-extension-install.json` mentions untouched (4 surfaces).
+- Numbering procedures present in PM/AP/CTE File Naming Notes; BA + FILE_STRUCTURE rule 5 byte-unchanged.
+- DSL: `git diff b449cbb..HEAD -- workflow.yaml` = ONLY the version line (+1/−1); 45 conditions / 10 counters / states / processes / flag_registry / header byte-unchanged.
+- Historical surfaces: `git diff b449cbb..HEAD -- docs/reference/RELEASE-*.md tasks/done/ docs/audits/ docs/reviews/ docs/architecture/adrs/` EMPTY; wave-1…5 plan sections byte-unchanged (this append is the only plan diff).
+- Smoke 20/20 (check count unchanged), regen ×2 zero drift, GEMINI ≡ AGENTS; versions 0.6.11 ×8.
+- Exactly 2 local commits (TSK-036: 4 files; TSK-037: 8 files +8/−8), NO push; installed untouched; no `.env`; no deletions; tree clean.
+
+## W6.8 Risk notes
+
+1. **Needle fragility:** all agent edits are insert-only / extend-in-place OUTSIDE JSON blocks and forced variants; check 15's bare-identifier filter makes path backticks contract-neutral (W6.2 D3). Do NOT reflow existing bullets or «Why this matters» paragraphs.
+2. **Self-match trap:** the L1 acceptance grep scans `docs/` — never quote the wrong manifest path verbatim in this plan, wave edits, or any docs/-placed report (W5 token-hygiene precedent). Implementation reports under `.wf-orc/artifacts/` are exempt (gitignored, outside the grep).
+3. **Case-sensitive acceptance grep:** the PM bullet uses lowercase «never reused» — keep the binding wording verbatim.
+4. **Table geometry:** the L1 replacement keeps 3 columns; the auto-generation note stays inside the Qwen cell — no new row, no §4.3 restructure.
+5. **Scope-creep guards:** W6-FU1/FU2 and the runbook observation are FOLLOW-UPS — do not fix them inside TSK-036 (AC6 = exactly 4 files); do not «actualize» historical wave records; do not touch `.qwen-extension-install.json` mentions.
+6. **SPOF posture unchanged:** generator + workflow.yaml validity remain the single points of failure, guarded by smoke checks 1–3/6; this wave adds no new failure mode (prose + version strings only).
+
+## W6.9 Phase 1 audit decision
+
+- `security_requirements_exist: false` — no auth, secrets, network, PII, input-handling or compliance surface; edits are documentation prose + version strings.
+- `ui_needed: false` — no user interface; all surfaces are CLI/docs/config.
+- `data_design_needed: false` — no ETL, data model, schema or query work.
+- `deployment_only: false` — hand-authored file edits required (code-implementer path).
+
+**No specialized audits needed** → proceed directly to code-implementer (T13) after this plan. Standard pipeline continues: CR → test+perf → devops → TDW → PM closure. Deploy (W6-D1 / TSK-038) remains DEFERRED — separate user authorization, post-workflow.
