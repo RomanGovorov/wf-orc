@@ -16,7 +16,9 @@
 - [ ] `gemini-extension.json` converted to `qwen-extension.json`; `contextFileName: GEMINI.md` preserved
 - [ ] Extension appears in `qwen extensions list`
 - [ ] GEMINI.md context is loaded (orchestrator rules visible without invoking a command)
-- [ ] All files copied correctly (agents/ 12 files, skills/ 14 dirs, commands/wf-orc/ 4 files, workflow.yaml)
+- [ ] All files copied correctly (agents/ 12 files, skills/ 14 dirs, commands/wf-orc/ 4 files INCLUDING research-diagnose.md, workflow.yaml)
+- [ ] Version agreement: installed `workflow.yaml` line 2 + `gemini-extension.json`/`qwen-extension.json` `version` == repo version
+- [ ] gitCommit metadata (`.qwen-extension-install.json`) = commit at update time; docs-only commits after update do NOT require re-update — verify live surfaces identical instead (convention: `docs/reference/AUDIT_CHECKLIST.md` §4.3)
 
 ### 2. Commands
 - [ ] `/wf-orc:run test task` — launches project-manager; `{{args}}` substituted (no literal `{{args}}` in prompt)

@@ -1594,6 +1594,8 @@ file_conventions:
     creates:
     - tasks/backlog.md (maintains)
     - tasks/active/TSK-<NNN>_<slug>.md (creates new tasks)
+    - .wf-orc/artifacts/context/doc-review-state.md (working artifact, mandatory multi-round doc-review state)
+    - .wf-orc/artifacts/workflow/workflow-complete*.md (working artifact; task-specific variant workflow-complete-<TSK-ID>.md)
     reads:
     - tasks/backlog.md (reads current status)
     - tasks/active/ (reads task files for assigned agents)
@@ -1658,6 +1660,7 @@ file_conventions:
   - agent: code-reviewer
     creates:
     - .wf-orc/artifacts/reviews/review-<TSK-ID>.md (working artifact)
+    - .wf-orc/artifacts/diagnostics/diagnostic-<TSK-ID-or-slug>-<date>.md (diagnostic workflow, working artifact)
     reads:
     - Source code (from code-implementer)
     - docs/architecture/adrs/ (ADRs)

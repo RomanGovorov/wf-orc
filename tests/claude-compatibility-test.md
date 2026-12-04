@@ -17,6 +17,14 @@
 - [ ] `/reload-plugins` picks up changes without restart
 - [ ] `claude plugin disable wf-orc@skills-dir` / `enable` work
 
+**Post-install verification (M3 regression)** — run against the installed plugin dir (`PLUGIN_DIR="${CLAUDE_HOME:-$HOME/.claude}/skills/wf-orc"`):
+- [ ] Version agreement: installed `workflow.yaml` line 2 + `.claude-plugin/plugin.json` `version` == repo version (`sed -n 2p "$PLUGIN_DIR/workflow.yaml"`; `grep '"version"' "$PLUGIN_DIR/.claude-plugin/plugin.json"`)
+- [ ] `commands/` contains exactly 4 files INCLUDING `research-diagnose.md` (`ls "$PLUGIN_DIR/commands/"` → full.md, research.md, research-diagnose.md, run.md)
+- [ ] Frontmatter at byte 0 — byte-level check per installed command: `head -c 4 "$f"` == `---` + newline (do NOT use command substitution — it strips the trailing newline)
+- [ ] `$ARGUMENTS` present in installed commands; no `{{args}}` residue (`grep -rc '{{args}}' "$PLUGIN_DIR/commands/"` → 0 matches)
+- [ ] `grep -c research-diagnose` > 0 in installed `agents/code-reviewer.md` AND `skills/orchestrate/SKILL.md`
+- [ ] No `.bak.*`/`.staging.*` leftovers next to the plugin dir (`ls -d "${CLAUDE_HOME:-$HOME/.claude}/skills/wf-orc".bak.* "${CLAUDE_HOME:-$HOME/.claude}/skills/wf-orc".staging.* 2>/dev/null` → empty); GEMINI.md/CLAUDE.md NOT in plugin root (by design)
+
 ### 2. Commands
 - [ ] `/wf-orc:run <task>`, `/wf-orc:research <task>`, `/wf-orc:research-diagnose <task>`, `/wf-orc:full <task>` all resolve (flattened `commands/*.md`, single plugin prefix — no `wf-orc:wf-orc:*`; diagnose comes from flattened `commands/research-diagnose.md`)
 - [ ] `{{args}}` was transformed to `$ARGUMENTS` in installed copies; user task text is substituted (no literal `$ARGUMENTS`/`{{args}}` in the injected prompt)

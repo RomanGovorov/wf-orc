@@ -212,7 +212,8 @@
    - доменные скиллы и pm-task-tracker: гейты на `**/*.py`/`tasks/**` корректны by design — не трогать.
 3. **Extension update flow (Qwen):**
    - `printf 'y\n' | qwen extensions update wf-orc` — поток подтверждает промпт `[Y/n]` (без stdin обновление зависает в ожидании);
-   - после обновления: установленная копия ≡ репозиторий (`diff -rq` по agents/, skills/, docs/reference/, commands/, workflow.yaml, GEMINI/AGENTS/README); версии совпадают; `cmp` установленных GEMINI.md/AGENTS.md; gitCommit-метаданные == запушенный HEAD; этот файл (`AUDIT_CHECKLIST.md`) присутствует в установленной копии.
+   - после обновления: установленная копия ≡ репозиторий (`diff -rq` по agents/, skills/, docs/reference/, commands/, workflow.yaml, GEMINI/AGENTS/README); версии совпадают; `cmp` установленных GEMINI.md/AGENTS.md; этот файл (`AUDIT_CHECKLIST.md`) присутствует в установленной копии.
+   - gitCommit-метаданные (`.qwen-extension-install.json`) = коммит НА МОМЕНТ `qwen extensions update`, а не текущий HEAD; docs-only коммиты после update НЕ требуют re-update. Проверка: `git merge-base --is-ancestor <gitCommit> HEAD` → true и `git diff --stat <gitCommit>..HEAD` затрагивает только docs/исторические поверхности (live-поверхности идентичны — `diff -rq` выше). Расхождение метаданных с более поздним HEAD при docs-only delta — ожидаемое состояние, не дефект.
 4. **Живой прогон команд (по возможности):** каждая из 4 команд вызывает оркестрацию без «command not found»; fallback «read its file if invocation is unavailable» работает.
 
 Если платформа недоступна в сессии аудита — зафиксировать это в отчёте как ограничение покрытия, файловые проверки (§2–3) выполнить полностью.

@@ -183,6 +183,8 @@ python3 scripts/generate_all.py   # regenerate commands and context
 bash scripts/install_claude.sh    # re-copy everything
 ```
 
+> **Note:** Installed-copy metadata (e.g. Qwen `.qwen-extension-install.json` `gitCommit`) records the commit at install/update time — later docs-only commits (release notes, audits) do NOT require re-install/re-update. Verify the live surfaces are identical instead of expecting metadata == HEAD (see `docs/reference/AUDIT_CHECKLIST.md` §4.3).
+
 **Uninstall:**
 ```bash
 bash scripts/uninstall_claude.sh
