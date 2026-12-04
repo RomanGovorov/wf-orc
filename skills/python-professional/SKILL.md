@@ -364,3 +364,4 @@ When Context7 MCP tools are available, use them to fetch up-to-date library docu
 
 - **Advanced patterns:** See [`advanced.md`](advanced.md) for deep dives, edge cases, and advanced techniques
 - **Code examples:** See [`examples.md`](examples.md) for complete working examples and templates
+- **Advanced examples:** See [`examples-advanced.md`](examples-advanced.md) for MCP server/client and Pydantic v2 (Examples 4-6)
