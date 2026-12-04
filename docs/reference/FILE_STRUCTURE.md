@@ -17,7 +17,7 @@ wf-orc separates files into two categories:
 
 **Note:** This file is located in the wf-orc plugin repository itself, not in the target project. It serves as a reference for all wf-orc agents.
 
-**Tracking convention:** In TARGET projects, final documentation under `docs/` is tracked in git (per the tree below). In the wf-orc extension repository itself, `docs/*` is gitignored with two tracked exceptions (see `.gitignore`): `docs/reference/` (developer reference docs — this file, AUDIT_CHECKLIST.md, release notes, platform requirements, skill-splitting standard) and `docs/architecture/` (architecture design records — system-architecture, implementation plans incl. wave plans, data-flow, component-specifications, and `adrs/ADR-001…006`).
+**Tracking convention:** In TARGET projects, final documentation under `docs/` is tracked in git (per the tree below). In the wf-orc extension repository itself, `docs/*` is gitignored with two tracked exceptions (see `.gitignore`): `docs/reference/` (developer reference docs — this file, AUDIT_CHECKLIST.md, release notes, platform requirements, skill-splitting standard) and `docs/architecture/` (architecture design records — system-architecture, implementation plans incl. wave plans, data-flow, component-specifications, and `adrs/ADR-001…007`).
 
 ---
 

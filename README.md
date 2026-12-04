@@ -104,6 +104,7 @@ wf-orc/
     │   ├── FILE_STRUCTURE.md  # Standard directory structure for target projects
     │   ├── RELEASE-0.6.6.md   # Release notes — v0.6.6 audit fix wave
     │   ├── RELEASE-0.6.7.md   # Release notes — v0.6.7 fresh-audit fix wave
+    │   ├── RELEASE-0.6.8.md   # Release notes — v0.6.8 audit-checklist fix wave
     │   ├── SKILL_SPLITTING_STANDARD.md
     │   └── SKILL_SPLITTING_RESULTS.json
     └── architecture/          # Architecture design records (tracked in git)
