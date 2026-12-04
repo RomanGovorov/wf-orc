@@ -24,6 +24,14 @@ PARALLEL_SETS literal; the check-13 PARALLEL-SET SPLIT guard now uses the
 derived code-reviewer co-fire set). T12a/b/c are type: conditional in the DSL
 (not parallel_start) — the audit subset is derived via phase: initial_audit_collect.
 
+TSK-025 (finding M1, fresh audit 2026-12-04, ADR-008) adds: the CR-application
+forced-pass truth table (check 19 — conforming XOR → exactly one transition,
+iter>=3 → forced forward T45a/T45b or T_EXPRESS_TEST, stale-counter reset-miss
+and both-flags priority rows WITH counter evaluation, flagless fallback) and
+the fully YAML-derived structural loop counter-guard linter (check 20 —
+increment_on guards, loop boundedness, dispatch linkage, documentation needles;
+zero transition-ID literals; covers ALL type:loop transitions of ALL agents).
+
 Usage:
     python3 tests/test_smoke.py [--root PATH]
 
@@ -1468,6 +1476,313 @@ def check_routing_model_coverage(root):
 
 
 # ---------------------------------------------------------------------------
+# Check 19: CR-application forced-pass truth table (TSK-025, M1, ADR-008)
+# ---------------------------------------------------------------------------
+
+CR_APP_COUNTERS = ("code_review_iteration", "test_fix_review_iteration",
+                   "perf_fix_review_iteration")
+
+
+def check_cr_application_contract(root):
+    """Conforming XOR → exactly one transition; iter>=3 → forced forward.
+
+    Closes the M1 blind spot (fresh audit 2026-12-04): removing the T43 /
+    T43_TEST counter-guards passed 18/18 because the sweep only asserted
+    zero-match / parallel-split / express-overlap for code-reviewer/application.
+    Pattern: checks 9/10 — strict resolver + flag universe; expectations come
+    from the documented contract (workflow.yaml CONTRACT VIOLATION PRIORITY
+    note, code-reviewer XOR contract, RST_APP_REVIEW_ON_T45 reset-miss note),
+    NOT from re-evaluating the DSL. Row families:
+      1. conforming combos × express × own counter 0..3 × other two {0,3}:
+         pass dominates at ANY counters; loop rows own<3 & all<3 → exactly
+         one ID; own>=3 → forced forward (NEVER a loop); stale other>=3
+         (reset-miss) → loop+full-forward-set multi-match resolved to the
+         loop by priority applied WITH counter evaluation;
+      2. both-flags violations (pass+issues; test+perf+issues) with counter
+         semantics: iter<3 → issues-first loop, iter>=3 → forced forward;
+      3. flagless → documented code_review_pass fallback → forward set.
+    Per-row invariants: no zero-match; express/standard never overlap; a
+    forward selection is the FULL derived co-fire set (never split).
+    """
+    errors = []
+    workflow = load_workflow(root)
+    universe = flag_universe(root, workflow)
+    cofire, _audit_subset = derive_parallel_sets(workflow)
+    cr_ids = {t["id"] for t in workflow.get("transitions", [])
+              if t["from"] == "code-reviewer"}
+    cr_sets = [s for s in cofire if set(s) <= cr_ids]
+    if len(cr_sets) != 1:
+        return [f"expected exactly one derived code-reviewer co-fire set, got {cr_sets}"]
+    forward_std = list(cr_sets[0])
+    forward_exp = ["T_EXPRESS_TEST"]
+    rows = 0
+    kill_rows = []
+
+    def forward(express):
+        return forward_exp if express else forward_std
+
+    def row(label, flags, counters, expected, matched_set, kill=False):
+        nonlocal rows
+        rows += 1
+        if kill:
+            kill_rows.append(label)
+        matched, selected = simulate(workflow, "code-reviewer", dict(flags),
+                                     counters, "application", universe)
+        state = {k: v for k, v in counters.items() if v}
+        if not matched:
+            errors.append(f"CR-application ZERO-MATCH [{label}] flags={flags} "
+                          f"counters={state}")
+            return
+        if set(matched) != matched_set:
+            errors.append(f"CR-application [{label}]: matched={matched}, "
+                          f"expected exactly {sorted(matched_set)} "
+                          f"(flags={flags}, counters={state})")
+        if selected != expected:
+            errors.append(f"CR-application [{label}]: selected={selected}, "
+                          f"expected {expected} (flags={flags}, counters={state})")
+        if "T_EXPRESS_TEST" in matched and set(matched) & set(forward_std):
+            errors.append(f"CR-application EXPRESS/STANDARD OVERLAP [{label}]: "
+                          f"matched={matched}")
+
+    # Family 1a — conforming pass: forward at ANY counter values, no loop match.
+    for express in (False, True):
+        for own in CR_APP_COUNTERS:
+            others = [c for c in CR_APP_COUNTERS if c != own]
+            for v in range(4):
+                for o1 in (0, 3):
+                    for o2 in (0, 3):
+                        counters = base_counters(
+                            workflow, **{own: v, others[0]: o1, others[1]: o2})
+                        row(f"pass {own}={v} others={o1}/{o2} express={express}",
+                            {"code_review_pass": True, "express_lane": express},
+                            counters, forward(express), set(forward(express)))
+
+    # Family 1b — conforming issue loops (issues / test-fix / perf-fix).
+    loop_families = [
+        ("issues_found", {"issues_found": True},
+         "code_review_iteration", "T43"),
+        ("test_fix_review", {"test_fix_review": True, "issues_found": True},
+         "test_fix_review_iteration", "T43_TEST"),
+        ("perf_fix_review", {"perf_fix_review": True, "issues_found": True},
+         "perf_fix_review_iteration", "T43_PERF"),
+    ]
+    for name, flags, own, loop_id in loop_families:
+        others = [c for c in CR_APP_COUNTERS if c != own]
+        for express in (False, True):
+            for v in range(4):
+                for o1 in (0, 3):
+                    for o2 in (0, 3):
+                        counters = base_counters(
+                            workflow, **{own: v, others[0]: o1, others[1]: o2})
+                        row_flags = dict(flags, express_lane=express)
+                        stale = o1 == 3 or o2 == 3
+                        if v < 3:
+                            expected = [loop_id]
+                            matched_set = {loop_id} | (set(forward(express))
+                                                       if stale else set())
+                        else:
+                            expected = forward(express)
+                            matched_set = set(forward(express))
+                        kill = v == 3 and not stale
+                        label = (f"{'KILL ' if kill else ''}{name} {own}={v} "
+                                 f"others={o1}/{o2} express={express}")
+                        row(label, row_flags, counters, expected, matched_set,
+                            kill=kill)
+
+    # Family 2a — both-flags violation: code_review_pass + issues_found.
+    for express in (False, True):
+        for v in range(4):
+            counters = base_counters(workflow, code_review_iteration=v)
+            flags = {"code_review_pass": True, "issues_found": True,
+                     "express_lane": express}
+            if v < 3:
+                row(f"violation pass+issues cri={v} express={express}", flags,
+                    counters, ["T43"], {"T43"} | set(forward(express)))
+            else:
+                row(f"violation pass+issues cri={v} express={express}", flags,
+                    counters, forward(express), set(forward(express)))
+
+    # Family 2b — triple violation: test_fix_review + perf_fix_review + issues.
+    # Priority T43_TEST > T43_PERF > T43 WITH counter evaluation.
+    for express in (False, True):
+        for v in range(4):
+            for pfri in (0, 3):
+                counters = base_counters(workflow, test_fix_review_iteration=v,
+                                         perf_fix_review_iteration=pfri)
+                flags = {"test_fix_review": True, "perf_fix_review": True,
+                         "issues_found": True, "express_lane": express}
+                label = f"violation test+perf+issues tfri={v} pfri={pfri} express={express}"
+                if v < 3:
+                    matched_set = {"T43_TEST"}
+                    if pfri < 3:
+                        matched_set |= {"T43_PERF"}
+                    else:
+                        matched_set |= set(forward(express))
+                    row(label, flags, counters, ["T43_TEST"], matched_set)
+                elif pfri < 3:
+                    row(label, flags, counters, ["T43_PERF"],
+                        {"T43_PERF"} | set(forward(express)))
+                else:
+                    row(label, flags, counters, forward(express),
+                        set(forward(express)))
+
+    # Family 3 — flagless: documented code_review_pass fallback → forward set.
+    for express in (False, True):
+        for cval in (0, 3):
+            counters = base_counters(workflow, **{c: cval for c in CR_APP_COUNTERS})
+            flags = {"express_lane": express}
+            matched, selected = simulate(workflow, "code-reviewer", dict(flags),
+                                         counters, "application", universe)
+            if not matched:
+                flags["code_review_pass"] = True   # documented flagless fallback
+                matched, selected = simulate(workflow, "code-reviewer", flags,
+                                             counters, "application", universe)
+            rows += 1
+            label = f"flagless fallback counters={cval} express={express}"
+            if not matched:
+                errors.append(f"CR-application ZERO-MATCH [{label}]")
+            elif set(matched) != set(forward(express)) or selected != forward(express):
+                errors.append(f"CR-application [{label}]: matched={matched}, "
+                              f"selected={selected}, expected {forward(express)}")
+
+    print(f"    info: CR-application truth table — {rows} rows "
+          "(conforming XOR × express × counters, stale-counter reset-miss, "
+          "both-flags violations, flagless fallback); "
+          f"M4/M4b kill rows ({len(kill_rows)}): " + "; ".join(kill_rows))
+    return errors
+
+
+# ---------------------------------------------------------------------------
+# Check 20: structural loop counter-guard linter (TSK-025, M1, ADR-008)
+# ---------------------------------------------------------------------------
+
+def check_loop_counter_guards(root):
+    """Fully YAML-derived counter-guard linter — ZERO transition-ID literals.
+
+    R1 (increment guard): every iteration_counters[].increment_on transition
+        exists, is type: loop, and carries a `<counter> < <max>` clause in its
+        condition (max from the counter spec — a max change without guard sync
+        fails). Covers every guarded loop of every reviewing agent.
+    R2 (loop boundedness): every type: loop transition — every counter
+        identifier appearing in its condition must appear as that counter's
+        `< max` guard clause. A loop outside increment_on that is NOT in the
+        documented guard-free dispatch enumeration (derived from the NOTE,
+        never hardcoded) must additionally carry its cycle partner's counter
+        guard — a full clause removal deletes the identifier too, so the
+        reference-only rule alone would pass vacuously (M4d probe).
+    R3 (dispatch linkage): a type: loop transition named in no increment_on
+        must target an agent that owns (is `from` of) an increment_on
+        transition — the dispatch-into-guarded-loop rule. The documented
+        dispatch exception is DERIVED here, never whitelisted by literals;
+        an orphan loop with no counter linkage fails loudly.
+    R4 (documentation sync): the NOTE + Counter Increment Rules needles that
+        justify the dispatch exception must survive in workflow.yaml.
+    Closes the M1 defect class for ALL loop transitions of ALL agents.
+    """
+    errors = []
+    workflow = load_workflow(root)
+    text = read_text(root, "workflow.yaml")
+    counters = workflow.get("iteration_counters") or {}
+    transitions = workflow.get("transitions") or []
+    by_id = {t["id"]: t for t in transitions}
+    inc_map = {}
+    for name, spec in counters.items():
+        triggers = spec.get("increment_on")
+        triggers = triggers if isinstance(triggers, list) else [triggers]
+        for tid in triggers:
+            inc_map[tid] = (name, spec.get("max"))
+    if not inc_map:
+        return ["iteration_counters declares no increment_on triggers — "
+                "cannot derive the counter-guard map"]
+
+    def guard_re(name, mx):
+        return re.compile(rf"\b{re.escape(name)}\s*<\s*{mx}\b")
+
+    # R1 — increment_on guards (catches counter-guard removal + max-drift).
+    for tid, (name, mx) in sorted(inc_map.items()):
+        t = by_id.get(tid)
+        if t is None:
+            errors.append(f"R1: increment_on transition {tid!r} (counter "
+                          f"{name}) does not exist in transitions[]")
+            continue
+        if t.get("type") != "loop":
+            errors.append(f"R1: increment_on transition {tid} is type "
+                          f"{t.get('type')!r}, expected 'loop'")
+        if not guard_re(name, mx).search(t.get("condition", "")):
+            errors.append(f"R1: {tid} condition lacks the '{name} < {mx}' "
+                          "iteration guard (counter-guard removal / max-drift "
+                          f"— M1 class): {t.get('condition')!r}")
+
+    # R2 — boundedness of EVERY loop transition.
+    loops = [t for t in transitions if t.get("type") == "loop"]
+    # The guard-free dispatch enumeration is DERIVED from the documented NOTE
+    # (the ID list immediately preceding the R4 needle) — zero literals.
+    prose = re.sub(r"\n#\s*", " ", text)
+    note = re.search(r"NOTE:\s*([A-Z0-9_,\s]+?)\s*are loop transitions WITHOUT "
+                     r"their own iteration guards", prose)
+    guard_free = set()
+    if note:
+        guard_free = {tok.strip() for tok in note.group(1).split(",") if tok.strip()}
+    else:
+        errors.append("R2: cannot derive the documented guard-free dispatch "
+                      "enumeration from the NOTE (needle missing or malformed)")
+    for t in loops:
+        cond = t.get("condition", "")
+        for cname in sorted(condition_identifiers(cond) & set(counters)):
+            mx = counters[cname].get("max")
+            if not guard_re(cname, mx).search(cond):
+                errors.append(f"R2: loop {t['id']} references counter {cname} "
+                              f"without its '{cname} < {mx}' boundedness guard "
+                              f"(M1 class): {cond!r}")
+        if t["id"] in inc_map or t["id"] in guard_free:
+            continue
+        # Outside increment_on AND not documented guard-free: the loop must
+        # carry the counter guard of its cycle partner (an increment_on
+        # transition going back to this loop's source agent).
+        partners = [(by_id[tid], cname) for tid, (cname, _mx) in inc_map.items()
+                    if tid in by_id and by_id[tid]["from"] == t.get("to")
+                    and by_id[tid]["to"] == t.get("from")]
+        if not partners:
+            errors.append(f"R2: loop {t['id']} is outside increment_on, not in "
+                          "the documented guard-free dispatch enumeration, and "
+                          "has no cycle partner — undocumented unguarded loop")
+        for partner, cname in partners:
+            mx = counters[cname].get("max")
+            if not guard_re(cname, mx).search(cond):
+                errors.append(f"R2: loop {t['id']} lacks the '{cname} < {mx}' "
+                              f"guard of its cycle partner {partner['id']} "
+                              f"(counter-guard removal — M1 class): {cond!r}")
+
+    # R3 — dispatch-into-guarded-loop linkage for loops outside increment_on.
+    inc_froms = {by_id[tid]["from"] for tid in inc_map if tid in by_id}
+    dispatch = 0
+    for t in loops:
+        if t["id"] in inc_map:
+            continue
+        if t.get("to") in inc_froms:
+            dispatch += 1
+        else:
+            errors.append(f"R3: loop {t['id']} is named in no increment_on and "
+                          f"its target {t.get('to')!r} owns no increment_on "
+                          "transition — orphan loop (no dispatch-into-guarded-"
+                          "loop linkage)")
+
+    # R4 — the documented dispatch exception must stay documented. `prose`
+    # (above) joins line-wrapped comment lines ("Entry/paired\n# transitions")
+    # before the needle search.
+    for needle in ("loop transitions WITHOUT their own iteration guards",
+                   "Entry/paired transitions", "do NOT increment"):
+        if needle not in prose:
+            errors.append(f"R4: workflow.yaml dispatch-exception documentation "
+                          f"missing: {needle!r}")
+
+    print(f"    info: loop counter-guard linter — R1 {len(inc_map)} increment_on "
+          f"guards, R2 {len(loops)} loop transitions boundedness-checked, "
+          f"R3 {dispatch} dispatch loops linkage-verified, R4 3 documentation needles")
+    return errors
+
+
+# ---------------------------------------------------------------------------
 # Check 8: cross-surface counts (agents/skills vs filesystem and README)
 # ---------------------------------------------------------------------------
 
@@ -1523,6 +1838,10 @@ CHECKS = [
     ("header mirror exact-text sync, both directions (L2)", check_header_mirror_sync),
     ("BA truth table + string-literal parser sanity (L2)", check_ba_contract),
     ("routing-model coverage completeness (M2)", check_routing_model_coverage),
+    ("CR-application forced-pass truth table: XOR + iter>=3 forward (M1)",
+     check_cr_application_contract),
+    ("structural loop counter-guard linter: increment_on + boundedness + dispatch (M1)",
+     check_loop_counter_guards),
 ]
 
 
@@ -1621,6 +1940,14 @@ def test_ba_routing_contract():
 
 def test_routing_model_coverage():
     assert not check_routing_model_coverage(DEFAULT_ROOT)
+
+
+def test_cr_application_forced_pass():
+    assert not check_cr_application_contract(DEFAULT_ROOT)
+
+
+def test_loop_counter_guards():
+    assert not check_loop_counter_guards(DEFAULT_ROOT)
 
 
 if __name__ == "__main__":
