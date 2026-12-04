@@ -16,6 +16,14 @@ table + parser differential sanity (check 17), and a STRICT unknown-identifier
 resolver wired into every truth table / sweep (unknown flags raise, never
 silently evaluate to False).
 
+TSK-021 (finding M2, ADR-007) adds: routing-model coverage completeness
+(check 18 — every transitions[] ID must be evaluated by at least one truth
+table; CONTEXT_SCOPES partition-checked against the DSL in both directions)
+and YAML-derived parallel sets (derive_parallel_sets replaces the dead
+PARALLEL_SETS literal; the check-13 PARALLEL-SET SPLIT guard now uses the
+derived code-reviewer co-fire set). T12a/b/c are type: conditional in the DSL
+(not parallel_start) — the audit subset is derived via phase: initial_audit_collect.
+
 Usage:
     python3 tests/test_smoke.py [--root PATH]
 
@@ -577,6 +585,29 @@ CONTEXT_SCOPES = {
         "phase1": {"T23c"}, "phase2": {"T_DATA_VERIFY", "T_DATA_PASS"}},
 }
 
+# Shared sweep plan — the agent/context pairs enumerated by check 13
+# (check_no_dead_end_sweep) and reused by check 18 (coverage completeness).
+# Extracted verbatim from check 13's former local `plan` (TSK-021, ADR-007):
+# single source, behavior-identical relocation.
+SWEEP_PLAN = [
+    ("code-implementer", None),
+    ("architecture-planner", None),
+    ("code-reviewer", "application"),
+    ("code-reviewer", "infrastructure"),
+    ("comprehensive-test-engineer", None),
+    ("performance-analyst", None),
+    ("devops-infrastructure-engineer", None),
+    ("tech-docs-writer", None),
+    ("project-manager", "entry"),
+    ("project-manager", "doc_review"),
+    ("security-auditor", "phase1"),
+    ("security-auditor", "phase2"),
+    ("ui-ux-accessibility-specialist", "phase1"),
+    ("ui-ux-accessibility-specialist", "phase2"),
+    ("data-engineering-architect", "phase1"),
+    ("data-engineering-architect", "phase2"),
+]
+
 CR_APPLICATION_PRIORITY = ["T43_TEST", "T43_PERF", "T43"]
 CI_PRIORITY = ["T_CODE_TO_SEC", "T_CODE_TO_UI", "T_CODE_TO_DATA",
                "T_CODE_TO_TEST", "T_CODE_TO_PERF", "T34"]
@@ -585,7 +616,31 @@ AUDIT_LOOP_PRIORITY = {
     "ui-ux-accessibility-specialist": ("T_UI_VERIFY", "ui_verification_iteration"),
     "data-engineering-architect": ("T_DATA_VERIFY", "data_verification_iteration"),
 }
-PARALLEL_SETS = [("T45a", "T45b"), ("T12a", "T12b", "T12c")]
+
+
+def derive_parallel_sets(workflow):
+    """(cofire_sets, audit_subset) — YAML-derived, no literals (TSK-021, M2; ADR-007).
+
+    cofire_sets: type: parallel_start transitions grouped by 'from', YAML order
+                 (full-set co-firing — priority never splits them).
+    audit_subset: architecture-planner transitions whose 'to' is a Phase-1 auditor
+                 (from-agent of a phase: initial_audit_collect transition) —
+                 flag-gated subset co-firing per header KEY RULE 4 / PER-AGENT note.
+                 T12a/b/c are type: conditional in the DSL (V1 factual correction),
+                 so pure parallel_start grouping cannot reproduce the audit set.
+    """
+    transitions = workflow.get("transitions", [])
+    groups = {}
+    for t in transitions:
+        if t.get("type") == "parallel_start":
+            groups.setdefault(t["from"], []).append(t["id"])
+    cofire_sets = [tuple(ids) for ids in groups.values()]
+    phase1_auditors = {t["from"] for t in transitions
+                       if t.get("phase") == "initial_audit_collect"}
+    audit_subset = tuple(t["id"] for t in transitions
+                         if t["from"] == "architecture-planner"
+                         and t["to"] in phase1_auditors)
+    return cofire_sets, audit_subset
 
 
 def scoped_transitions(workflow, agent, context):
@@ -957,26 +1012,16 @@ def check_no_dead_end_sweep(root):
     fix_flags = ["security_fixes_complete", "ui_fixes_complete", "data_fixes_complete",
                  "test_fixes_complete", "perf_fixes_complete"]
 
-    plan = [
-        ("code-implementer", None),
-        ("architecture-planner", None),
-        ("code-reviewer", "application"),
-        ("code-reviewer", "infrastructure"),
-        ("comprehensive-test-engineer", None),
-        ("performance-analyst", None),
-        ("devops-infrastructure-engineer", None),
-        ("tech-docs-writer", None),
-        ("project-manager", "entry"),
-        ("project-manager", "doc_review"),
-        ("security-auditor", "phase1"),
-        ("security-auditor", "phase2"),
-        ("ui-ux-accessibility-specialist", "phase1"),
-        ("ui-ux-accessibility-specialist", "phase2"),
-        ("data-engineering-architect", "phase1"),
-        ("data-engineering-architect", "phase2"),
-    ]
+    # Derived co-fire sets (TSK-021, ADR-007): the code-reviewer parallel_start
+    # group(s) replace the former hardcoded {"T45a","T45b"} split-guard literal.
+    # Computed once; passed into _sweep_row. The AP audit subset is NOT split-guarded
+    # (flag-gated subset semantics — a partial match is legitimate, V2/D2).
+    cofire_sets, _audit_subset = derive_parallel_sets(workflow)
+    cr_ids = {t["id"] for t in workflow.get("transitions", [])
+              if t["from"] == "code-reviewer"}
+    cr_cofire = [frozenset(s) for s in cofire_sets if set(s) <= cr_ids]
     total = 0
-    for agent, context in plan:
+    for agent, context in SWEEP_PLAN:
         transitions = scoped_transitions(workflow, agent, context)
         if not transitions:
             errors.append(f"{agent}/{context}: no scoped transitions")
@@ -1007,7 +1052,7 @@ def check_no_dead_end_sweep(root):
                 for i, name in enumerate(sorted(counter_names)):
                     counters[name] = 3 if (cvals >> i & 1) else 0
                 rows += _sweep_row(errors, workflow, agent, context, flags,
-                                   counters, universe)
+                                   counters, universe, cr_cofire)
         total += rows
     # business-analyst: documented P2 fallback (DSL rows land in TSK-016)
     for needle in ("FALLBACK: if a final BA result omits task_type",
@@ -1015,27 +1060,31 @@ def check_no_dead_end_sweep(root):
         if needle not in text:
             errors.append(f"BA P2 fallback documentation missing: {needle!r}")
     print(f"    info: no-dead-end sweep — {total} simulated results across "
-          f"{len(plan)} agent/context pairs, 0 zero-match after documented fallbacks")
+          f"{len(SWEEP_PLAN)} agent/context pairs, 0 zero-match after documented fallbacks")
     return errors
 
 
-def _sweep_row(errors, workflow, agent, context, flags, counters, universe=None):
+def _sweep_row(errors, workflow, agent, context, flags, counters, universe=None,
+               cr_cofire=()):
     row = dict(flags)
     matched, selected = simulate(workflow, agent, row, counters, context, universe)
     if agent == "code-reviewer" and context == "application":
         # KEY RULE 4: parallel_start sets fire TOGETHER — priority never splits
-        # T45a+T45b, and the express variant T_EXPRESS_TEST is disjoint from them
-        # (NOT express_lane vs express_lane). A weakened T45a/T45b condition that
-        # still leaves its twin firing breaks the pair — caught here (TSK-016).
-        pair = {"T45a", "T45b"} & set(matched)
-        if pair and pair != {"T45a", "T45b"}:
-            errors.append(
-                f"PARALLEL-SET SPLIT code-reviewer/application flags={row}: "
-                f"T45a/T45b must fire together, matched={matched}")
-        if "T_EXPRESS_TEST" in matched and pair:
-            errors.append(
-                f"EXPRESS/STANDARD OVERLAP code-reviewer/application flags={row}: "
-                f"T_EXPRESS_TEST fired alongside {sorted(pair)}, matched={matched}")
+        # them. The co-fire sets are YAML-derived (derive_parallel_sets, TSK-021);
+        # on current YAML cr_cofire == [frozenset({"T45a","T45b"})]. The express
+        # variant T_EXPRESS_TEST is disjoint from them (NOT express_lane vs
+        # express_lane). A weakened T45a/T45b condition that still leaves its twin
+        # firing breaks the pair — caught here (TSK-016).
+        for pset in cr_cofire:
+            pair = pset & set(matched)
+            if pair and pair != pset:
+                errors.append(
+                    f"PARALLEL-SET SPLIT code-reviewer/application flags={row}: "
+                    f"{'/'.join(sorted(pset))} must fire together, matched={matched}")
+            if "T_EXPRESS_TEST" in matched and pair:
+                errors.append(
+                    f"EXPRESS/STANDARD OVERLAP code-reviewer/application flags={row}: "
+                    f"T_EXPRESS_TEST fired alongside {sorted(pair)}, matched={matched}")
     if not matched:
         # Documented no-match exits (workflow.yaml CATCH-ALL / fallback notes).
         if agent == "code-reviewer" and context == "application" and not any(
@@ -1365,6 +1414,60 @@ def check_ba_contract(root):
 
 
 # ---------------------------------------------------------------------------
+# Check 18: routing-model coverage completeness (TSK-021, M2, ADR-007)
+# ---------------------------------------------------------------------------
+
+def check_routing_model_coverage(root):
+    """Every transitions[] ID must be evaluated by at least one smoke truth table.
+
+    Closes the M2 blind spot: a NEW overlapping transition (e.g. T43_NEW) that
+    escapes the hardcoded CONTEXT_SCOPES literals previously passed 17/17 because
+    no table evaluated it. Three runtime-derived invariants (no second hardcoded
+    list — reuses SWEEP_PLAN + scoped_transitions + the BA from-enumeration):
+      1. Coverage: all IDs ∈ union of scoped_transitions over SWEEP_PLAN ∪ BA.
+      2. Partition: each scoped agent's CONTEXT_SCOPES union == its full YAML ID
+         set (catches escaped NEW IDs AND stale literal IDs); contexts disjoint.
+      3. Agent completeness: SWEEP_PLAN agents ∪ {BA} == all transitions[] from-agents.
+    Derived parallel-set members must also be covered. Root-parameterized (ADR-003).
+    """
+    errors = []
+    workflow = load_workflow(root)
+    transitions = workflow.get("transitions", [])
+    all_ids = {t["id"] for t in transitions}
+    covered = set()
+    for agent, context in SWEEP_PLAN:
+        covered |= {t["id"] for t in scoped_transitions(workflow, agent, context)}
+    covered |= {t["id"] for t in transitions if t["from"] == "business-analyst"}
+    for tid in sorted(all_ids - covered):
+        errors.append(f"{tid}: transition evaluated by NO smoke truth table "
+                      "(routing-model coverage gap — M2 class)")
+    for agent, scopes in CONTEXT_SCOPES.items():
+        yaml_ids = {t["id"] for t in transitions if t["from"] == agent}
+        union = set().union(*scopes.values())
+        for tid in sorted(yaml_ids - union):
+            errors.append(f"{agent}: {tid} missing from CONTEXT_SCOPES (escaped the scoped model)")
+        for tid in sorted(union - yaml_ids):
+            errors.append(f"{agent}: CONTEXT_SCOPES references removed transition {tid} (stale literal)")
+        names = list(scopes)
+        for i in range(len(names)):
+            for j in range(i + 1, len(names)):
+                if scopes[names[i]] & scopes[names[j]]:
+                    errors.append(f"{agent}: contexts {names[i]}/{names[j]} overlap — must be disjoint")
+    plan_agents = {a for a, _ in SWEEP_PLAN} | {"business-analyst"}
+    for agent in sorted({t["from"] for t in transitions} - plan_agents):
+        errors.append(f"{agent}: outgoing transitions but no SWEEP_PLAN entry — sweep coverage gap")
+    cofire, audit_subset = derive_parallel_sets(workflow)
+    for pset in cofire + [audit_subset]:
+        for tid in pset:
+            if tid not in covered:
+                errors.append(f"{tid}: derived parallel-set member not covered by any truth table")
+    print(f"    info: routing-model coverage — {len(covered & all_ids)}/{len(all_ids)} "
+          f"transition IDs evaluated; {len(CONTEXT_SCOPES)} scoped agents partition-checked; "
+          f"derived parallel sets: cofire={cofire}, audit_subset={audit_subset}")
+    return errors
+
+
+# ---------------------------------------------------------------------------
 # Check 8: cross-surface counts (agents/skills vs filesystem and README)
 # ---------------------------------------------------------------------------
 
@@ -1419,6 +1522,7 @@ CHECKS = [
     ("flag-contract linter: forward + reverse coverage (L2)", check_flag_contract),
     ("header mirror exact-text sync, both directions (L2)", check_header_mirror_sync),
     ("BA truth table + string-literal parser sanity (L2)", check_ba_contract),
+    ("routing-model coverage completeness (M2)", check_routing_model_coverage),
 ]
 
 
@@ -1513,6 +1617,10 @@ def test_header_mirror_sync():
 
 def test_ba_routing_contract():
     assert not check_ba_contract(DEFAULT_ROOT)
+
+
+def test_routing_model_coverage():
+    assert not check_routing_model_coverage(DEFAULT_ROOT)
 
 
 if __name__ == "__main__":
