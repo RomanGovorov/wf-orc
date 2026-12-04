@@ -72,7 +72,7 @@ wf-orc/
 │       └── full.md            # /wf-orc:full
 ├── skills/                    # Agent Skills (universal)
 │   ├── orchestrate/           # Main workflow skill
-│   ├── python-professional/   # Python patterns (SKILL.md + advanced.md + examples.md)
+│   ├── python-professional/   # Python patterns (SKILL.md + advanced.md + examples.md + examples-advanced.md)
 │   ├── api-design-principles/ # API design patterns
 │   ├── secure-coding-patterns/ # Security patterns
 │   ├── database-patterns/     # Database patterns
@@ -105,6 +105,7 @@ wf-orc/
     │   ├── RELEASE-0.6.6.md   # Release notes — v0.6.6 audit fix wave
     │   ├── RELEASE-0.6.7.md   # Release notes — v0.6.7 fresh-audit fix wave
     │   ├── RELEASE-0.6.8.md   # Release notes — v0.6.8 audit-checklist fix wave
+    │   ├── RELEASE-0.6.9.md   # Release notes — v0.6.9 fresh-audit fix wave
     │   ├── SKILL_SPLITTING_STANDARD.md
     │   └── SKILL_SPLITTING_RESULTS.json
     └── architecture/          # Architecture design records (tracked in git)
