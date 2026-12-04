@@ -32,6 +32,8 @@ When an agent returns `needs_user_input: true`:
 5. The agent resumes from where it left off
 6. Evaluate transitions only after the agent returns a result WITHOUT `needs_user_input`
 
+**Question-format mapping (orchestrator relay):** agent results carry `questions` in one of two shapes — the Ask-User shape `{question, options:[{label, description}]}` (all 12 agents) or the BA interview shape `{id, text, type}` (business-analyst interview rounds). Both are agent→orchestrator result contracts, NOT tool-call payloads. At relay time the orchestrator maps them into the live question tool (`ask_user_question` / `AskUserQuestion`: `{question, header, options(2-4)}`): `question`/`text` → `question`; synthesize a short `header`; `options` → tool options (normalize to 2–4). Open text questions (`type:"text"`, no options) get synthesized plausible options or rely on the tool's automatic free-text «Other» escape. Interview `id`s (q1, q2, …) correlate answers in the relaunch prompt.
+
 For business-analyst: `task_type` is REQUIRED in every result (including `needs_user_input` results) — T_BA_EXIT/T_BA_RESEARCH route on it (protocol P2 in workflow.yaml).
 
 **Note:** Business-analyst uses multi-round interviews. Other agents use `needs_user_input` for one-off decisions when facing uncertainty.

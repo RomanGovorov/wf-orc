@@ -47,6 +47,8 @@ Do NOT invent user answers and do NOT proceed past a round without them — if y
 
 The orchestrator will re-launch you with: `"User answers: q1='Project X', q2='End users'. Continue interview round 2."`
 
+**Relay mapping:** the interview `{id, text, type}` shape is the agent→orchestrator result contract. The orchestrator transforms it into the live `ask_user_question`/`AskUserQuestion` payload `{question, header, options(2-4)}` at relay time (`text`→`question`, synthesized `header`; open text questions rely on the automatic free-text «Other» escape); your `id`s correlate the answers in the relaunch prompt. Do NOT emit tool-call payloads yourself — option-based decisions use the Ask User When Uncertain shape below.
+
 ### Interview State Persistence (MANDATORY)
 
 You are stateless across launches — each relaunch starts with a blank conversation. To resume correctly:

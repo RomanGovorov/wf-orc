@@ -511,7 +511,7 @@ IMPORTANT: Check file CONTENTS, not just structure. Read each file completely.
 
 ### 7. Plugin manifests
 - gemini-extension.json
-- .codex-plugin/plugin.json, .cursor-plugin/plugin.json, .hermes-plugin/plugin.yaml
+- .claude-plugin/plugin.json, .codex-plugin/plugin.json, .cursor-plugin/plugin.json, .hermes-plugin/plugin.yaml
 - Versions are consistent
 - Platform-specific fields are correct
 
@@ -558,7 +558,7 @@ Context: wf-orc is a multi-agent workflow orchestrator for AI platforms. The pro
 - Parallel transitions (T45a, T45b) are correct
 
 ### 2. Plugin manifests (JSON/YAML)
-- gemini-extension.json, .codex-plugin/plugin.json, .cursor-plugin/plugin.json, .hermes-plugin/plugin.yaml
+- gemini-extension.json, .claude-plugin/plugin.json, .codex-plugin/plugin.json, .cursor-plugin/plugin.json, .hermes-plugin/plugin.yaml
 - JSON validity
 - Version consistency
 - Description consistency

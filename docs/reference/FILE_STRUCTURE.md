@@ -191,6 +191,7 @@ infrastructure/
 
 ### data-engineering-architect
 - **Core docs** (final): `docs/data/*.md` (4 files: data-models, pipeline-configurations, optimized-queries, infrastructure-requirements)
+- **Data findings report** (working): `.wf-orc/artifacts/data/data-findings-report.md`
 - **Findings** (working): `.wf-orc/artifacts/data/findings/PHASE<1|2>-<NNN>_<slug>.md`
 
 ### code-implementer

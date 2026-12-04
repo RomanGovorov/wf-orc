@@ -1,6 +1,6 @@
 ## Phase 1 Audit Fan-out and Aggregation
 
-Phase 1 audits (security, UI/UX, data) are launched by `architecture-planner` based on the architecture document. They may all be needed, none, or any subset.
+Phase 1 audits (security, UI/UX, data) are **requested by** `architecture-planner` (result flags) and **launched by the orchestrator** based on the architecture document. They may all be needed, none, or any subset.
 
 ### Fan-out (T12a/b/c → auditors)
 `architecture-planner`'s result flags (`security_requirements_exist`, `ui_needed`, `data_design_needed`) determine which audits run. Multiple audits can fire **simultaneously** — the orchestrator launches all matching auditors in one message (same pattern as the parallel `T45a`/`T45b` branch).

@@ -288,7 +288,7 @@ Before interpreting agent result:
 
 ## Phase 1 Audit Fan-out and Aggregation
 
-Phase 1 audits (security, UI/UX, data) are launched by `architecture-planner` based on the architecture document. They may all be needed, none, or any subset.
+Phase 1 audits (security, UI/UX, data) are **requested by** `architecture-planner` (result flags) and **launched by the orchestrator** based on the architecture document. They may all be needed, none, or any subset.
 
 ### Fan-out (T12a/b/c → auditors)
 `architecture-planner`'s result flags (`security_requirements_exist`, `ui_needed`, `data_design_needed`) determine which audits run. Multiple audits can fire **simultaneously** — the orchestrator launches all matching auditors in one message (same pattern as the parallel `T45a`/`T45b` branch).
@@ -711,6 +711,8 @@ When an agent returns `needs_user_input: true`:
 4. Re-launch the SAME agent with: `"User answers: q1='...', q2='...'. Continue from round N."`
 5. The agent resumes from where it left off
 6. Evaluate transitions only after the agent returns a result WITHOUT `needs_user_input`
+
+**Question-format mapping (orchestrator relay):** agent results carry `questions` in one of two shapes — the Ask-User shape `{question, options:[{label, description}]}` (all 12 agents) or the BA interview shape `{id, text, type}` (business-analyst interview rounds). Both are agent→orchestrator result contracts, NOT tool-call payloads. At relay time the orchestrator maps them into the live question tool (`ask_user_question` / `AskUserQuestion`: `{question, header, options(2-4)}`): `question`/`text` → `question`; synthesize a short `header`; `options` → tool options (normalize to 2–4). Open text questions (`type:"text"`, no options) get synthesized plausible options or rely on the tool's automatic free-text «Other» escape. Interview `id`s (q1, q2, …) correlate answers in the relaunch prompt.
 
 For business-analyst: `task_type` is REQUIRED in every result (including `needs_user_input` results) — T_BA_EXIT/T_BA_RESEARCH route on it (protocol P2 in workflow.yaml).
 

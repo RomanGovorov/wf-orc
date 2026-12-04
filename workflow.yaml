@@ -202,6 +202,12 @@ version: "0.6.9"
 #     3. Re-launch the SAME agent with: "User answers: q1='...', q2='...'. Continue
 #        from round N." (N = `interview_round` from the result)
 #     4. When a result no longer carries needs_user_input, evaluate transitions normally.
+#        Question-format mapping: agent `questions` arrive as {question, options}
+#        (Ask-User shape, all agents) or {id, text, type} (BA interview shape).
+#        The orchestrator maps them to the live tool payload {question, header,
+#        options(2-4)}: text/question → question, synthesize header, normalize
+#        options to 2-4; open text questions rely on the automatic free-text
+#        «Other» escape. Interview ids correlate answers in the relaunch prompt.
 #     Not modeled as a transition because no agent-to-agent handoff occurs: the same
 #     agent resumes and no artifacts move.
 #     If a result carries BOTH needs_user_input and blocked, apply P1 first (user
@@ -1639,6 +1645,7 @@ file_conventions:
     - docs/data/data-models.md
     - docs/data/optimized-queries.md
     - docs/data/infrastructure-requirements.md
+    - .wf-orc/artifacts/data/data-findings-report.md (working artifact)
     - .wf-orc/artifacts/data/findings/PHASE*-*.md (working artifact)
     reads:
     - docs/architecture/ (architecture documents)
@@ -1648,7 +1655,7 @@ file_conventions:
     creates:
     - Source code (project-specific location)
     - test/unit/test_<component>_<scenario>.py
-    - .wf-orc/artifacts/implementation/implementation-report.md (working artifact)
+    - .wf-orc/artifacts/implementation/implementation-report*.md (working artifact; task-specific variant implementation-report-<TSK-ID>.md)
     reads:
     - docs/architecture/ (architecture documents)
     - docs/security/ (security requirements)
@@ -1682,9 +1689,10 @@ file_conventions:
   - agent: performance-analyst
     creates:
     - test/performance/test_<scenario>.py
-    - .wf-orc/artifacts/performance/profiling-report.md (working artifact)
-    - .wf-orc/artifacts/performance/load-test-results.md (working artifact)
+    - .wf-orc/artifacts/performance/profiling-report*.md (working artifact; task-specific variant profiling-report-<TSK-ID>.md)
+    - .wf-orc/artifacts/performance/load-test-results*.md (working artifact; task-specific variant load-test-results-<TSK-ID>.md)
     - docs/performance/benchmarks.md (final documentation)
+    - docs/performance/optimization-recommendations.md (final documentation)
     - .wf-orc/artifacts/performance/optimization-log.md (working artifact)
     reads:
     - Source code and unit tests
@@ -1696,7 +1704,7 @@ file_conventions:
     - docs/infrastructure/deployment-manifest.md (final documentation)
     - docs/infrastructure/ci-cd-pipeline.md (final documentation)
     - docs/infrastructure/monitoring-dashboard.md (final documentation)
-    - .wf-orc/artifacts/infrastructure/infrastructure-review.md (working artifact)
+    - .wf-orc/artifacts/infrastructure/infrastructure-review*.md (working artifact; task-specific variant infrastructure-review-<TSK-ID>.md)
     reads:
     - docs/testing/ (test plan — final documentation)
     - docs/performance/ (benchmarks — final documentation)

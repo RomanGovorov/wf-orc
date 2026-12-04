@@ -17,7 +17,7 @@ templates/GEMINI.md.tmpl + templates/commands/*.md.tmpl + templates/fragments/*.
 GENERATED: AGENTS.md ≡ GEMINI.md (byte-identical), commands/wf-orc/*.md, README marker tables
 HAND-AUTHORED: agents/*.md (12), skills/*/SKILL.md (14), README prose, docs/reference/*,
                scripts/install_claude.sh, scripts/uninstall_claude.sh, tests/*
-MANIFESTS (version-synced): gemini-extension.json + 4 plugin manifests + .hermes-plugin/plugin.yaml
+MANIFESTS (version-synced): gemini-extension.json + 4 plugin manifests (.claude-plugin, .codex-plugin, .cursor-plugin, .hermes-plugin) — 5 manifests total
 ```
 
 Rules: generated files are never hand-edited; `workflow.yaml` changes propagate to `run.md`'s Condition Evaluation Map automatically (`{{GENERATED:condition_evaluation_map}}`), while the ASCII map in the workflow.yaml header is maintained manually and must stay in sync.
