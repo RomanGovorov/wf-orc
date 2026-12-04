@@ -645,7 +645,7 @@ Per-agent counter triggers and expected forced variants (each variant is defined
 | performance-analyst | `performance_iteration` | `performance_pass: true` + `forced: true` |
 | tech-docs-writer | `documentation_iteration` | `documentation_complete: true` + `forced: true` (Known Gaps section) |
 | devops-infrastructure-engineer | `infrastructure_review_iteration` (code-reviewer's counter) | `deployment_complete: true` + `infrastructure_code_needs_review: false` + `forced: true` |
-| project-manager | `documentation_iteration` | `workflow_complete: true` — Phase 6 "FINAL ITERATION" rule → Phase 7 terminal result (T_PM_COMPLETE) |
+| project-manager | `documentation_iteration` | `workflow_complete: true` + `forced: true` — Phase 6 "FINAL ITERATION" rule → Phase 7 terminal result (T_PM_COMPLETE) |
 
 This is what makes the `forced: true` variants (defined in each agent's Result Format) actually reachable. Without this injection, an agent on its 4th run would not know it's forced and might emit a FAIL verdict or a revision request, which would then be laundered into a pass via the counter guard with no `forced` marker.
 

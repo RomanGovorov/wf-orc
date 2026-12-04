@@ -169,7 +169,7 @@ Aggregate agent feedback, document lessons learned, update backlog.
 Review `tech-docs-writer` output:
 - **If approved**: proceed immediately to Phase 7 (Workflow Completion)
 - **If needs revision**: emit `documentation_needs_revision: true` with revision requests → tech-docs-writer revises → loop back for review
-- **If launch prompt contains "FINAL ITERATION"** (orchestrator injects this when documentation_iteration >= 3): proceed to Phase 7 even if issues remain; document unresolved issues in the workflow summary. The workflow will not accept another documentation revision loop at this point.
+- **If launch prompt contains "FINAL ITERATION"** (orchestrator injects this when documentation_iteration >= 3): proceed to Phase 7 even if issues remain; document unresolved issues in the workflow summary and return the forced workflow-complete Result-Format variant (`workflow_complete: true` + `forced: true`) with unresolved issues documented in `content`. The workflow will not accept another documentation revision loop at this point.
 
 **State persistence (MANDATORY)**: Before returning `documentation_needs_revision: true` or `workflow_complete: true`, write your review decision and rationale to `.wf-orc/artifacts/context/doc-review-state.md`. This ensures multi-round doc reviews survive relaunch cycles. On every launch, check if that file exists and read it to reconstruct your review state.
 
@@ -181,7 +181,7 @@ When documentation is approved (or forced pass at iteration ≥ 3):
 2. Move all `tasks/active/TSK-*.md` files to `tasks/done/`
 3. **Archive old tasks** (see Archiving Rules below)
 4. Invoke the `pm-task-tracker` skill — bulk update all remaining tasks to `done`
-5. Return final result with `workflow_complete: true`. The orchestrator ends the workflow via `T_PM_COMPLETE` (`workflow_complete OR documentation_iteration >= 3`).
+5. Return final result with `workflow_complete: true` — use the forced workflow-complete variant (`forced: true`) when "FINAL ITERATION" was injected. The orchestrator ends the workflow via `T_PM_COMPLETE` (`workflow_complete OR documentation_iteration >= 3`).
 
 ### Archiving Rules
 
@@ -274,6 +274,11 @@ A project management task is **DONE** only when ALL of the following are true. R
 **Workflow complete:**
 ```json
 {"status": "pass", "workflow_complete": true, "tasks_closed": ["TSK-001", "TSK-002"], "artifacts": ["tasks/done/TSK-001_*.md"], "content": "Workflow complete, all tasks moved to done"}
+```
+
+**Forced workflow completion** (documentation_iteration ≥ 3, "FINAL ITERATION" injected):
+```json
+{"status": "pass", "workflow_complete": true, "forced": true, "tasks_closed": ["TSK-001", "TSK-002"], "artifacts": ["tasks/done/TSK-001_*.md"], "content": "Forced completion at documentation_iteration >= 3; unresolved issues: ..."}
 ```
 
 ## Skills
