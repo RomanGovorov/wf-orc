@@ -49,6 +49,8 @@ After PM returns, check for `express_lane: true` in the result:
 
 Express lane criteria (set by PM): single file, ≤5 turns, no architecture impact, no security/UI/data concerns. When in doubt, PM uses full workflow.
 
+After T_EXPRESS_DONE the PM evaluates the terminal-only `express_final` set {T_PM_COMPLETE, T_PM_FORCE_TERMINATE}; a stale `backlog_approved` echo lands in the documented catch-all (force T_PM_FORCE_TERMINATE), never T01_EXPRESS (set-based scoping, ADR-009).
+
 {{INCLUDE:fragments/orchestrator_verification_protocol.md}}
 
 {{INCLUDE:fragments/phase1_aggregation.md}}

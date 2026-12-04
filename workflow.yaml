@@ -144,7 +144,9 @@ version: "0.6.8"
 #      code-reviewer application (T34/T_CODE_TO_*/T_*_PASS) → T43*/T45a/T45b/T_EXPRESS_TEST only;
 #      code-reviewer infrastructure (T_DEVOPS_REVIEW) → T_DEVOPS_REVIEW_* only;
 #      auditors Phase 1 (incoming T12a/b/c) → T23a/b/c; Phase 2 (incoming T_CODE_TO_SEC/UI/DATA)
-#      → T_*_VERIFY/T_*_PASS; PM entry launch → backlog routing, incoming T70 → doc-review routing.
+#      → T_*_VERIFY/T_*_PASS; PM entry launch → {T01, T01_EXPRESS, terminals}; incoming T70
+#      → {T70_REV, terminals}; incoming T_EXPRESS_DONE → {terminals} — SET-BASED (ADR-009);
+#      a stale backlog_approved echo cannot re-fire T01/T01_EXPRESS outside entry.
 #   2. TERMINAL beats routing (T_PM_COMPLETE / T_PM_FORCE_TERMINATE — see the T_PM_COMPLETE note).
 #   3. LOOP beats FORWARD at iter<3 (fix-first — same principle as the code-reviewer
 #      CONTRACT VIOLATION PRIORITY above T43). At iter>=3 the forced-forward transition wins.
@@ -161,9 +163,17 @@ version: "0.6.8"
 #   T_CODE_TO_SEC > T_CODE_TO_UI > T_CODE_TO_DATA > T_CODE_TO_TEST > T_CODE_TO_PERF > T34
 #     (code-implementer, existing rule)
 #   PM T01/T01_EXPRESS vs T70_REV — CONTEXT-DEPENDENT (mirrors code-reviewer scoping):
-#     entry launch (no incoming transition) → backlog phase → T01/T01_EXPRESS win;
-#     incoming T70 → doc-review phase → T70_REV wins;
-#     incoming T_EXPRESS_DONE → express final → PM should emit workflow_complete (terminal).
+#     SET-BASED evaluation sets (TSK-026, ADR-009) — the incoming transition decides
+#     WHICH transitions are evaluated, not just the priority winner:
+#     entry launch (no incoming) → {T01, T01_EXPRESS, T_PM_COMPLETE, T_PM_FORCE_TERMINATE};
+#     incoming T70 (doc-review) → {T70_REV, T_PM_COMPLETE, T_PM_FORCE_TERMINATE} —
+#       T01/T01_EXPRESS OUT of the set: a stale backlog_approved echo cannot restart
+#       the pipeline (the guarantee above T01 is structurally enforced);
+#     incoming T_EXPRESS_DONE (express final) → {T_PM_COMPLETE, T_PM_FORCE_TERMINATE} —
+#       terminal-only; T01_EXPRESS OUT (no unbounded express re-round); PM should emit
+#       workflow_complete (T_PM_COMPLETE).
+#     Terminals are context-independent and appear in every set. No-match in any PM
+#     context → PM catch-all: force T_PM_FORCE_TERMINATE (see CATCH-ALL enumeration).
 #     In express, T70_REV is guarded off (NOT express_lane, L4); the express doc-revision
 #     violation falls to the T_PM_FORCE_TERMINATE express clause (no zero-match).
 #
@@ -172,6 +182,8 @@ version: "0.6.8"
 # T_*_PASS on flagless results via their `OR NOT <domain>_findings_not_resolved` clauses;
 # architecture-planner is covered by an orchestrator RULE keyed on derived audit state
 # (audits pending → hold + aggregate; deployment_only → force T_AGG_TO_DEVOPS; else force T13).
+# project-manager no-match in ANY context (incl. a stale backlog-only echo in
+# doc-review/express-final) → force T_PM_FORCE_TERMINATE (TSK-026, ADR-009).
 # No new transition IDs — the count stays 45.
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -385,21 +397,36 @@ transitions:
 # or force-terminate. Not modeled as a transition because PM's contract guarantees
 # backlog_approved=true on every non-PM-complete result.
 #
-# PM CONTEXT + PRIORITY (M3, contract-violating multi-match only):
-# T01/T01_EXPRESS > T70_REV at ENTRY launch; T70_REV > T01/T01_EXPRESS on incoming T70.
-# The orchestrator determines PM's phase from the INCOMING transition (mirrors the
-# code-reviewer app/infra scoping above T45a):
-#   - Entry launch (workflow start, no incoming transition) → BACKLOG phase:
-#     T01/T01_EXPRESS win over T70_REV. Rationale: routing to tech-docs-writer before
-#     architecture exists is worse than re-approving a backlog.
-#   - Incoming T70 (documentation review) → DOC-REVIEW phase: T70_REV wins over
-#     T01/T01_EXPRESS. A stale backlog_approved echo must not restart the pipeline.
-#   - Incoming T_EXPRESS_DONE (express final) → PM should emit workflow_complete
-#     (terminal preference, T_PM_COMPLETE stays highest). In express, T70_REV is
-#     disabled by its NOT express_lane guard (L4) — express routing follows
-#     T01_EXPRESS/terminal transitions only; an express doc-revision violation
-#     lands in the T_PM_FORCE_TERMINATE express clause (completeness pairing).
+# PM CONTEXT + PRIORITY (M3; SET-BASED scoping — TSK-026, M2, ADR-009):
+# The orchestrator determines PM's evaluation SET from the INCOMING transition
+# (mirrors the code-reviewer app/infra scoping above T45a — set-based, NOT
+# priority-only). Contexts: entry / doc_review / express_final. Terminal
+# transitions are context-independent and appear in EVERY set:
+#   - entry (workflow start, no incoming transition) → BACKLOG set:
+#     {T01, T01_EXPRESS, T_PM_COMPLETE, T_PM_FORCE_TERMINATE}. T70_REV is OUT —
+#     an out-of-context revision-only echo at entry lands in the PM catch-all.
+#     Rationale: routing to tech-docs-writer before architecture exists is worse
+#     than re-approving a backlog.
+#   - doc_review (incoming T70, documentation review) → DOC-REVIEW set:
+#     {T70_REV, T_PM_COMPLETE, T_PM_FORCE_TERMINATE}. T01/T01_EXPRESS are OUT of
+#     the evaluation set — the guarantee is structurally enforced:
+#     A stale backlog_approved echo must not restart the pipeline.
+#   - express_final (incoming T_EXPRESS_DONE) → TERMINAL-ONLY set:
+#     {T_PM_COMPLETE, T_PM_FORCE_TERMINATE}. T01_EXPRESS is OUT — no unbounded
+#     express re-round; PM should emit workflow_complete (T_PM_COMPLETE stays
+#     highest). In express, T70_REV is disabled by its NOT express_lane guard
+#     (L4); an express doc-revision violation lands in the T_PM_FORCE_TERMINATE
+#     express clause (completeness pairing).
+# Priority markers retained for the entry both-flags violation case (ADR-005):
+# T01/T01_EXPRESS > T70_REV at entry launch; T70_REV > T01/T01_EXPRESS on
+# incoming T70. With set-based scoping the two can no longer co-match in any
+# context; the markers document the decisive winner should both flags be echoed.
 # T_PM_COMPLETE / T_PM_FORCE_TERMINATE (terminal) always beat routing transitions.
+# NO-MATCH CATCH-ALL (ADR-009): a PM result producing ZERO matches in its context
+# set is a contract violation → force T_PM_FORCE_TERMINATE, log the violation,
+# preserve the result content, never restart the pipeline (see the BLOCKED-RESULT
+# PROTOCOL CATCH-ALL enumeration above T34). At documentation_iteration >= 3
+# zero-match is impossible — T_PM_COMPLETE's forced-pass clause always matches.
 # Log the violation. See header TRANSITION PRIORITY rule.
 - id: T01
   from: project-manager
@@ -418,6 +445,9 @@ transitions:
 # After comprehensive-test-engineer in express mode: orchestrator fires T_EXPRESS_DONE (not T51_6).
 # PRIORITY (M3): T01/T01_EXPRESS > T70_REV at entry launch; T70_REV > T01/T01_EXPRESS on
 # incoming T70 (doc-review phase) — see the PM CONTEXT + PRIORITY note above T01.
+# SET-BASED SCOPING (TSK-026, ADR-009): T01_EXPRESS is evaluated ONLY in the entry
+# context; in doc_review/express_final it is OUT of the evaluation set — a stale
+# backlog_approved echo cannot re-fire it (no unbounded express re-round).
 - id: T01_EXPRESS
   from: project-manager
   to: code-implementer
@@ -663,10 +693,16 @@ transitions:
 #        the data agent's original Phase-1 result → force T_AGG_TO_DEVOPS
 #      * otherwise → force T13 (implementation proceeds with available architecture artifacts)
 #      Log a contract-violation incident; forward blocked content + available artifacts.
+#    - project-manager (any context, no-match — incl. stale backlog-only echo in
+#      doc-review/express-final, out-of-context revision-only at entry; TSK-026, ADR-009)
+#      → force T_PM_FORCE_TERMINATE (iter>=3 already terminates via T_PM_COMPLETE's
+#      forced-pass clause, so no-match implies iter<3); log the contract violation,
+#      preserve the result content; no pipeline restart.
 #    Log this as a forced-forward incident with the blocked content preserved.
 #    Every one of the 12 agents has a documented no-match exit (see also: code-reviewer
-#    flagless→code_review_pass fallback, PM T_PM_FORCE_TERMINATE, TDW T70_RETRY,
-#    code-implementer derived no_fix_flags_present→T34, BA protocol P2 task_type inference).
+#    flagless→code_review_pass fallback, PM no-match/stale-echo→force T_PM_FORCE_TERMINATE,
+#    TDW T70_RETRY, code-implementer derived no_fix_flags_present→T34,
+#    BA protocol P2 task_type inference).
 #    The workflow never deadlocks.
 # If a result carries both blocked and needs_user_input, apply protocol P1 first.
 - id: T34
@@ -943,11 +979,16 @@ transitions:
     Fallback: re-launch tech-docs-writer if documentation_complete is not set.
     documentation_iteration increments on each re-launch. At iter>=3, T70 fires
     (forced pass). Mitigates deadlock from contract violation.
-# PM CONTEXT + PRIORITY (M3): T70_REV > T01/T01_EXPRESS when the INCOMING transition is
-# T70 (doc-review phase); T01/T01_EXPRESS > T70_REV at entry launch (backlog phase).
+# PM CONTEXT + PRIORITY (M3; SET-BASED scoping — TSK-026, ADR-009): T70_REV is a
+# member of the doc_review set ONLY (incoming T70). Markers retained for the
+# both-flags violation case: T70_REV > T01/T01_EXPRESS when the INCOMING transition
+# is T70 (doc-review phase); T01/T01_EXPRESS > T70_REV at entry launch (backlog
+# phase) — at entry T70_REV is OUT of the set, so a revision-only echo there lands
+# in the PM catch-all (force T_PM_FORCE_TERMINATE, ADR-009 behavior change #3).
 # Terminal transitions (T_PM_COMPLETE / T_PM_FORCE_TERMINATE) always beat this routing
-# loop. On a both-flags violation (backlog_approved + documentation_needs_revision) the
-# orchestrator picks the winner by incoming transition and logs the contract violation.
+# loop. On a both-flags violation (backlog_approved + documentation_needs_revision) in
+# doc_review, T01/T01_EXPRESS are out of the set and T70_REV wins outright; log the
+# contract violation.
 # See the PM CONTEXT + PRIORITY note above T01 and the header TRANSITION PRIORITY rule.
 # EXPRESS GUARD (L4, TSK-013): `AND NOT express_lane` — Express Lane skips
 # tech-docs-writer entirely (see the express_lane process), so a doc-revision request
@@ -1779,6 +1820,8 @@ flag_registry:
         T70_REV (NOT express_lane guard — express skips tech-docs-writer) and enables
         the T_PM_FORCE_TERMINATE express clause, which covers the express +
         documentation_needs_revision + iter<3 violation (completeness pairing, L4).
+        In the express_final PM context (incoming T_EXPRESS_DONE) the evaluation set
+        is terminal-only — T01_EXPRESS cannot re-fire (set-based scoping, ADR-009).
   informational:
     verification_pass_only:
       emitted_by: code-reviewer

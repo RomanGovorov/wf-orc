@@ -32,6 +32,16 @@ the fully YAML-derived structural loop counter-guard linter (check 20 —
 increment_on guards, loop boundedness, dispatch linkage, documentation needles;
 zero transition-ID literals; covers ALL type:loop transitions of ALL agents).
 
+TSK-026 (finding M2, fresh audit 2026-12-04, ADR-009) adds: PM SET-BASED context
+scoping (CONTEXT_SCOPES["project-manager"] — entry/doc_review/express_final;
+T01/T01_EXPRESS OUT of doc_review/express_final, so a stale backlog_approved echo
+can no longer restart the pipeline — the workflow.yaml guarantee is enforced,
+not narrowed), the express_final sweep pair, the documented PM no-match catch-all
+(pm_catch_all → force T_PM_FORCE_TERMINATE), check-12 stale-echo/express_final/
+entry-revision-only rows + YAML documentation needles, and the check-18 terminal
+exemption (YAML type-derived; non-terminal overlap still fails). No new check —
+extends 12/13/18; transition conditions and the 45-count unchanged.
+
 Usage:
     python3 tests/test_smoke.py [--root PATH]
 
@@ -525,6 +535,11 @@ def flag_universe(root, workflow):
 
 # Truth table from implementation-plan.md section 5.2 (rows 1-8).
 # Exactly one of the PM outgoing transitions must fire per row.
+# CONTEXT-FREE by design (TSK-026, ADR-009): this is the DSL contract table —
+# it evaluates ALL PM transitions without context scoping. The set-based
+# scoped behavior (entry/doc_review/express_final) lives in check 12
+# (check_pm_priority); the apply_priorities PM branch is retained as
+# belt-and-suspenders (cross-context both-flags can no longer co-match).
 PM_TRUTH_TABLE = [
     # (row, PM result flags, documentation_iteration, expected transition)
     (1, {"backlog_approved": True}, 0, "T01"),
@@ -591,6 +606,17 @@ CONTEXT_SCOPES = {
         "phase1": {"T23b"}, "phase2": {"T_UI_VERIFY", "T_UI_PASS"}},
     "data-engineering-architect": {
         "phase1": {"T23c"}, "phase2": {"T_DATA_VERIFY", "T_DATA_PASS"}},
+    # TSK-026 (M2, ADR-009): PM set-based scoping by INCOMING transition —
+    # mirrors the code-reviewer app/infra partition. T01/T01_EXPRESS are OUT of
+    # doc_review/express_final (a stale backlog_approved echo cannot restart the
+    # pipeline / re-fire an express round). Terminals are context-independent
+    # (YAML type: terminal) and appear in every set — check 18 exempts them from
+    # disjointness; non-terminal overlap still fails.
+    "project-manager": {
+        "entry": {"T01", "T01_EXPRESS", "T_PM_COMPLETE", "T_PM_FORCE_TERMINATE"},
+        "doc_review": {"T70_REV", "T_PM_COMPLETE", "T_PM_FORCE_TERMINATE"},
+        "express_final": {"T_PM_COMPLETE", "T_PM_FORCE_TERMINATE"},
+    },
 }
 
 # Shared sweep plan — the agent/context pairs enumerated by check 13
@@ -608,6 +634,7 @@ SWEEP_PLAN = [
     ("tech-docs-writer", None),
     ("project-manager", "entry"),
     ("project-manager", "doc_review"),
+    ("project-manager", "express_final"),
     ("security-auditor", "phase1"),
     ("security-auditor", "phase2"),
     ("ui-ux-accessibility-specialist", "phase1"),
@@ -870,6 +897,20 @@ def ap_catch_all(audits_pending, deployment_only):
     return ("force", "T13")
 
 
+def pm_catch_all(counters):
+    """Documented PM no-match CATCH-ALL (TSK-026, M2 — ADR-009).
+
+    A PM result producing ZERO matches in its context set is a contract
+    violation → force T_PM_FORCE_TERMINATE, log, preserve content, never
+    restart (workflow.yaml BLOCKED-RESULT PROTOCOL CATCH-ALL enumeration).
+    No-match implies documentation_iteration < 3: at iter>=3 T_PM_COMPLETE's
+    forced-pass clause matches in EVERY PM context set (defensive branch).
+    """
+    if counters.get("documentation_iteration", 0) >= 3:
+        return ["T_PM_COMPLETE"]
+    return ["T_PM_FORCE_TERMINATE"]
+
+
 def check_ap_routing(root):
     errors = []
     workflow = load_workflow(root)
@@ -949,13 +990,24 @@ def check_ap_routing(root):
 
 
 # ---------------------------------------------------------------------------
-# Check 12: PM context-dependent priority (M3 — T01/T01_EXPRESS vs T70_REV)
+# Check 12: PM context scoping + priority (M3/M2 — TSK-026, ADR-009)
 # ---------------------------------------------------------------------------
 
 def check_pm_priority(root):
+    """Set-based PM scoping (entry/doc_review/express_final) + priority winners.
+
+    TSK-026 (M2, ADR-009): the original 8 priority rows are behavior-unchanged;
+    new rows enforce the workflow.yaml:396 guarantee — a stale backlog-only echo
+    in doc_review/express_final produces ZERO DSL matches (T01/T01_EXPRESS are
+    OUT of those sets) and lands in the documented catch-all (pm_catch_all →
+    force T_PM_FORCE_TERMINATE). Catch-all rows use the AP pattern (check 11):
+    expected DSL zero-match + helper outcome. Text needles protect the YAML
+    catch-all documentation surface.
+    """
     errors = []
     workflow = load_workflow(root)
     universe = flag_universe(root, workflow)
+    text = read_text(root, "workflow.yaml")
     # (label, flags, doc_iter, context, expected winner)
     cases = [
         ("entry: backlog + doc_revision", {"backlog_approved": True,
@@ -978,6 +1030,30 @@ def check_pm_priority(root):
          1, "doc_review", ["T70_REV"]),
         ("entry: backlog only", {"backlog_approved": True}, 0, "entry", ["T01"]),
         ("flagless force-terminate", {}, 0, "entry", ["T_PM_FORCE_TERMINATE"]),
+        # TSK-026 (ADR-009): express_final terminal-only set — DSL-routed rows.
+        ("express-final: workflow_complete", {"workflow_complete": True},
+         0, "express_final", ["T_PM_COMPLETE"]),
+        ("express-final: flagless", {}, 0, "express_final", ["T_PM_FORCE_TERMINATE"]),
+        ("express-final: express doc-revision violation (DSL express clause)",
+         {"documentation_needs_revision": True, "express_lane": True},
+         1, "express_final", ["T_PM_FORCE_TERMINATE"]),
+        ("doc-review: backlog-only echo at iter>=3 (forced pass, no catch-all)",
+         {"backlog_approved": True}, 3, "doc_review", ["T_PM_COMPLETE"]),
+    ]
+    # TSK-026 (M2, ADR-009) catch-all rows: expected ZERO DSL matches in the
+    # context set + the documented pm_catch_all outcome (AP pattern, check 11).
+    # (label, flags, doc_iter, context)
+    catch_all_cases = [
+        ("M2 doc-review: stale backlog-only echo", {"backlog_approved": True},
+         0, "doc_review"),
+        ("M2 doc-review: stale backlog-only echo, express state",
+         {"backlog_approved": True, "express_lane": True}, 0, "doc_review"),
+        ("M2 express-final: stale backlog-only echo", {"backlog_approved": True},
+         0, "express_final"),
+        ("ADR-009 #3 entry: revision-only (out of context)",
+         {"documentation_needs_revision": True}, 0, "entry"),
+        ("ADR-009 #4 express-final: revision-only, express_lane absent",
+         {"documentation_needs_revision": True}, 0, "express_final"),
     ]
     for label, flags, doc_iter, context, expected in cases:
         counters = base_counters(workflow, documentation_iteration=doc_iter)
@@ -989,8 +1065,36 @@ def check_pm_priority(root):
             errors.append(
                 f"PM [{label}] context={context}: matched={matched}, "
                 f"selected={selected}, expected {expected}")
-    print(f"    info: PM context-priority truth table — {len(cases)} rows "
-          "(entry vs incoming-T70 scoping, terminal preference)")
+    for label, flags, doc_iter, context in catch_all_cases:
+        counters = base_counters(workflow, documentation_iteration=doc_iter)
+        matched, selected = simulate(workflow, "project-manager", flags, counters,
+                                     context, universe)
+        if matched:
+            errors.append(
+                f"PM [{label}] context={context}: expected a ZERO-MATCH catch-all "
+                f"case (T01/T01_EXPRESS OUT of the set), but DSL fired {matched}")
+        for tid in ("T01", "T01_EXPRESS"):
+            if tid in matched or tid in selected:
+                errors.append(
+                    f"PM GUARANTEE VIOLATION [{label}]: {tid} fired on a stale "
+                    "backlog_approved echo — must not restart the pipeline (M2)")
+        outcome = pm_catch_all(counters)
+        if outcome != ["T_PM_FORCE_TERMINATE"]:
+            errors.append(
+                f"PM catch-all [{label}]: computed {outcome}, "
+                "expected ['T_PM_FORCE_TERMINATE']")
+    # Documentation surface guard (ADR-009): the catch-all + guarantee text must
+    # survive in workflow.yaml (mutation probe: removing the needles fails here).
+    for needle in ("stale backlog-only echo",
+                   "force T_PM_FORCE_TERMINATE",
+                   "express_final",
+                   "A stale backlog_approved echo must not restart the pipeline."):
+        if needle not in text:
+            errors.append(
+                f"workflow.yaml PM scoping/catch-all documentation missing: {needle!r}")
+    print(f"    info: PM context scoping + priority truth table — {len(cases)} DSL rows "
+          f"+ {len(catch_all_cases)} catch-all rows "
+          "(entry/doc_review/express_final sets; M2 stale-echo guarantee guard)")
     return errors
 
 
@@ -1106,6 +1210,11 @@ def _sweep_row(errors, workflow, agent, context, flags, counters, universe=None,
                         "T23b" if agent == "ui-ux-accessibility-specialist" else "T23c"]
         elif agent == "architecture-planner":
             selected = ["T13"]
+        elif agent == "project-manager":
+            # PM no-match CATCH-ALL (TSK-026, ADR-009 — workflow.yaml CATCH-ALL
+            # enumeration): stale backlog-only echo in doc_review/express_final,
+            # out-of-context revision-only at entry → force T_PM_FORCE_TERMINATE.
+            selected = pm_catch_all(counters)
     if not selected:
         errors.append(
             f"ZERO-MATCH {agent}/{context} flags={row} "
@@ -1434,7 +1543,14 @@ def check_routing_model_coverage(root):
     list — reuses SWEEP_PLAN + scoped_transitions + the BA from-enumeration):
       1. Coverage: all IDs ∈ union of scoped_transitions over SWEEP_PLAN ∪ BA.
       2. Partition: each scoped agent's CONTEXT_SCOPES union == its full YAML ID
-         set (catches escaped NEW IDs AND stale literal IDs); contexts disjoint.
+         set (catches escaped NEW IDs AND stale literal IDs); contexts disjoint
+         on NON-TERMINAL IDs. TSK-026 (ADR-009) refinement: IDs whose YAML
+         type == "terminal" are exempt from disjointness (derived lookup, no
+         literals) — PM terminals are context-independent and legitimately
+         appear in every PM set. Union/stale/escaped checks UNCHANGED; any
+         non-terminal overlap still fails. Every non-None SWEEP_PLAN context
+         must be partition-checked (a scoped agent missing from CONTEXT_SCOPES
+         is a coverage gap, not a silent pass).
       3. Agent completeness: SWEEP_PLAN agents ∪ {BA} == all transitions[] from-agents.
     Derived parallel-set members must also be covered. Root-parameterized (ADR-003).
     """
@@ -1449,6 +1565,13 @@ def check_routing_model_coverage(root):
     for tid in sorted(all_ids - covered):
         errors.append(f"{tid}: transition evaluated by NO smoke truth table "
                       "(routing-model coverage gap — M2 class)")
+    # ADR-009: terminal-type IDs are context-independent — exempt from the
+    # disjointness check ONLY (derived from the YAML type field, no literals).
+    terminal_ids = {t["id"] for t in transitions if t.get("type") == "terminal"}
+    for agent, context in SWEEP_PLAN:
+        if context is not None and context not in (CONTEXT_SCOPES.get(agent) or {}):
+            errors.append(f"{agent}/{context}: sweep context not partition-checked "
+                          "(missing from CONTEXT_SCOPES — scoping regression)")
     for agent, scopes in CONTEXT_SCOPES.items():
         yaml_ids = {t["id"] for t in transitions if t["from"] == agent}
         union = set().union(*scopes.values())
@@ -1459,8 +1582,10 @@ def check_routing_model_coverage(root):
         names = list(scopes)
         for i in range(len(names)):
             for j in range(i + 1, len(names)):
-                if scopes[names[i]] & scopes[names[j]]:
-                    errors.append(f"{agent}: contexts {names[i]}/{names[j]} overlap — must be disjoint")
+                overlap = (scopes[names[i]] & scopes[names[j]]) - terminal_ids
+                if overlap:
+                    errors.append(f"{agent}: contexts {names[i]}/{names[j]} overlap "
+                                  f"on non-terminal IDs {sorted(overlap)} — must be disjoint")
     plan_agents = {a for a, _ in SWEEP_PLAN} | {"business-analyst"}
     for agent in sorted({t["from"] for t in transitions} - plan_agents):
         errors.append(f"{agent}: outgoing transitions but no SWEEP_PLAN entry — sweep coverage gap")
@@ -1830,7 +1955,7 @@ CHECKS = [
      check_phase2_auditor_contract),
     ("CTE/PA truth table: loop>forward, standard+express (M3)", check_cte_pa_contract),
     ("architecture-planner routing + CATCH-ALL coverage (M2)", check_ap_routing),
-    ("PM context-dependent priority truth table (M3)", check_pm_priority),
+    ("PM context scoping + priority truth table (M3/M2)", check_pm_priority),
     ("no-dead-end sweep: all agents/contexts, exhaustive combos", check_no_dead_end_sweep),
     ("priority notes + flag_registry integrity (ADR-005/006)",
      check_priority_notes_and_registry),

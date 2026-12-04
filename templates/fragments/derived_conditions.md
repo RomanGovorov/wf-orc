@@ -48,7 +48,7 @@ all_audits_complete = (
 
 > WORKFLOW-STATE flags that persist across agents (L3): express_lane is emitted by project-manager ONCE at T01_EXPRESS (see its note), persists in orchestrator state for the rest of the run, and is MERGED into the evaluation of T45a/T45b and T_EXPRESS_TEST (code-reviewer), T51_6 and T_EXPRESS_DONE (comprehensive-test-engineer), and the PM doc-review transitions T70_REV / T_PM_FORCE_TERMINATE — even though those agents never echo the flag themselves. See flag_registry.workflow_state (machine-readable merge rule).
 
-**Routing effects (mirror of `flag_registry.workflow_state.express_lane.rule`):** selects the PM express route (T01_EXPRESS) and the express final (T_EXPRESS_DONE → project-manager); disables T70_REV in express (`NOT express_lane` guard — express skips tech-docs-writer) and enables the T_PM_FORCE_TERMINATE express clause, which covers the express + documentation_needs_revision + iter<3 violation (completeness pairing, L4).
+**Routing effects (mirror of `flag_registry.workflow_state.express_lane.rule`):** selects the PM express route (T01_EXPRESS) and the express final (T_EXPRESS_DONE → project-manager); disables T70_REV in express (`NOT express_lane` guard — express skips tech-docs-writer) and enables the T_PM_FORCE_TERMINATE express clause, which covers the express + documentation_needs_revision + iter<3 violation (completeness pairing, L4). In the express_final PM context (incoming T_EXPRESS_DONE) the evaluation set is terminal-only — T01_EXPRESS cannot re-fire (set-based scoping, ADR-009).
 
 ### Informational flags (not used for routing)
 

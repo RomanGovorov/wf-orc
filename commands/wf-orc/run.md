@@ -63,6 +63,8 @@ After PM returns, check for `express_lane: true` in the result:
 
 Express lane criteria (set by PM): single file, ≤5 turns, no architecture impact, no security/UI/data concerns. When in doubt, PM uses full workflow.
 
+After T_EXPRESS_DONE the PM evaluates the terminal-only `express_final` set {T_PM_COMPLETE, T_PM_FORCE_TERMINATE}; a stale `backlog_approved` echo lands in the documented catch-all (force T_PM_FORCE_TERMINATE), never T01_EXPRESS (set-based scoping, ADR-009).
+
 ## Orchestrator Verification Protocol
 
 **CRITICAL:** After launching ANY agent, the orchestrator MUST verify the agent's status and result before making decisions. Never assume the agent tool is unavailable without explicit evidence.
@@ -157,7 +159,10 @@ const candidates = workflow_yaml.transitions.filter(t => t.from === currentAgent
 //    code-reviewer: application (T34/T_CODE_TO_*/T_*_PASS) → T43*/T45a/b/T_EXPRESS_TEST only;
 //                   infrastructure (T_DEVOPS_REVIEW) → T_DEVOPS_REVIEW_* only.
 //    auditors: Phase 1 (incoming T12a/b/c) → T23a/b/c; Phase 2 (incoming T_CODE_TO_SEC/UI/DATA) → T_*_VERIFY/PASS.
-//    PM: entry launch → backlog routing; incoming T70 → doc-review routing (see workflow.yaml notes).
+//    PM (set-based, ADR-009): entry launch → {T01, T01_EXPRESS, T_PM_COMPLETE, T_PM_FORCE_TERMINATE};
+//        incoming T70 (doc_review) → {T70_REV, T_PM_COMPLETE, T_PM_FORCE_TERMINATE};
+//        incoming T_EXPRESS_DONE (express_final) → {T_PM_COMPLETE, T_PM_FORCE_TERMINATE} (terminal-only).
+//        T01/T01_EXPRESS evaluated ONLY at entry — a stale backlog_approved echo cannot restart the pipeline.
 const scoped = apply_context_scoping(candidates, incomingTransition);
 
 // 3. Evaluate against result flags MERGED with derived flags (no_fix_flags_present,
@@ -173,7 +178,8 @@ const selected = apply_priorities(matched);   // e.g. T43_TEST > T43_PERF > T43 
 for (const t of selected) launch(t.to, buildPrompt(t));
 
 // If matched is EMPTY → documented fallbacks: BLOCKED-RESULT catch-all (workflow.yaml),
-// CR flagless→code_review_pass, BA P2 task_type inference, PM T_PM_FORCE_TERMINATE,
+// CR flagless→code_review_pass, BA P2 task_type inference,
+// PM no-match/stale-echo → force T_PM_FORCE_TERMINATE (log violation, preserve content, never restart),
 // TDW T70_RETRY, CTE/PA/Phase-2 NOT-clauses, AP catch-all. Never dead-end.
 ```
 
@@ -512,7 +518,7 @@ all_audits_complete = (
 
 > WORKFLOW-STATE flags that persist across agents (L3): express_lane is emitted by project-manager ONCE at T01_EXPRESS (see its note), persists in orchestrator state for the rest of the run, and is MERGED into the evaluation of T45a/T45b and T_EXPRESS_TEST (code-reviewer), T51_6 and T_EXPRESS_DONE (comprehensive-test-engineer), and the PM doc-review transitions T70_REV / T_PM_FORCE_TERMINATE — even though those agents never echo the flag themselves. See flag_registry.workflow_state (machine-readable merge rule).
 
-**Routing effects (mirror of `flag_registry.workflow_state.express_lane.rule`):** selects the PM express route (T01_EXPRESS) and the express final (T_EXPRESS_DONE → project-manager); disables T70_REV in express (`NOT express_lane` guard — express skips tech-docs-writer) and enables the T_PM_FORCE_TERMINATE express clause, which covers the express + documentation_needs_revision + iter<3 violation (completeness pairing, L4).
+**Routing effects (mirror of `flag_registry.workflow_state.express_lane.rule`):** selects the PM express route (T01_EXPRESS) and the express final (T_EXPRESS_DONE → project-manager); disables T70_REV in express (`NOT express_lane` guard — express skips tech-docs-writer) and enables the T_PM_FORCE_TERMINATE express clause, which covers the express + documentation_needs_revision + iter<3 violation (completeness pairing, L4). In the express_final PM context (incoming T_EXPRESS_DONE) the evaluation set is terminal-only — T01_EXPRESS cannot re-fire (set-based scoping, ADR-009).
 
 ### Informational flags (not used for routing)
 
