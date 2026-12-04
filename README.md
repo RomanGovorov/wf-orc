@@ -107,6 +107,7 @@ wf-orc/
     │   ├── RELEASE-0.6.8.md   # Release notes — v0.6.8 audit-checklist fix wave
     │   ├── RELEASE-0.6.9.md   # Release notes — v0.6.9 fresh-audit fix wave
     │   ├── RELEASE-0.6.10.md  # Release notes — v0.6.10 fresh-audit fix wave
+    │   ├── RELEASE-0.6.11.md  # Release notes — v0.6.11 fresh-audit fix wave
     │   ├── SKILL_SPLITTING_STANDARD.md
     │   └── SKILL_SPLITTING_RESULTS.json
     └── architecture/          # Architecture design records (tracked in git)
