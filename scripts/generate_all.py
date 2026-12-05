@@ -107,15 +107,16 @@ def validate_workflow(workflow):
 def validate_versions():
     """Validate that all plugin manifests have the same version.
 
-    `.claude-plugin/plugin.json` is REQUIRED (install_claude.sh refuses to run
-    without it); the other manifests are optional and only warned about.
+    All five platform manifests are REQUIRED (same set as smoke check_versions
+    in tests/test_smoke.py) — a missing manifest is a loud error, not a warning.
+    install_claude.sh additionally guards `.claude-plugin/plugin.json`.
     """
     manifests = {
-        "gemini-extension.json": ("json", False),
+        "gemini-extension.json": ("json", True),
         ".claude-plugin/plugin.json": ("json", True),
-        ".codex-plugin/plugin.json": ("json", False),
-        ".cursor-plugin/plugin.json": ("json", False),
-        ".hermes-plugin/plugin.yaml": ("yaml", False),
+        ".codex-plugin/plugin.json": ("json", True),
+        ".cursor-plugin/plugin.json": ("json", True),
+        ".hermes-plugin/plugin.yaml": ("yaml", True),
     }
 
     versions = {}

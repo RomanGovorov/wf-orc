@@ -35,7 +35,7 @@ Each platform has its own manifest format with specific fields:
 
 **Notes:**
 - **Cursor** supports `displayName` (UI display name) and `skills` (path to skills directory)
-- **Qwen Code** auto-generates `qwen-extension.json` from `gemini-extension.json` at install time via `qwen extensions install` — no explicit `.qwen-plugin/plugin.json` manifest needed in the repo
+- **Qwen Code** auto-generates `qwen-extension.json` from `gemini-extension.json` at install time via `qwen extensions install` — no separate Qwen manifest file is needed in the repo
 - **Gemini CLI** requires `contextFileName` pointing to the orchestrator context file
 - **Claude Code** uses `scripts/install_claude.sh` to install as a skills-directory plugin (`~/.claude/skills/wf-orc/`). The script copies files and transforms the structure: `commands/wf-orc/*.md` → `commands/*.md` (flattened; subdirectories add no namespace in Claude Code) with `{{args}}` → `$ARGUMENTS`; `skills/`, `agents/`, `workflow.yaml` as-is. `GEMINI.md` is NOT copied — Claude Code does not load CLAUDE.md from plugin roots; orchestrator context is delivered by the self-contained commands and the `orchestrate` skill
 

@@ -778,3 +778,161 @@ After EVERY task: `python3 scripts/generate_all.py` ×2 (second run zero diff), 
 - `deployment_only: false` — hand-authored file edits required (code-implementer path).
 
 **No specialized audits needed** → proceed directly to code-implementer (T13) after this plan. Standard pipeline continues: CR → test+perf → devops → TDW → PM closure. Deploy (W6-D1 / TSK-038) remains DEFERRED — separate user authorization, post-workflow.
+
+---
+
+# Wave 7 — fourteenth independent audit fixes (TSK-039…040, target v0.6.12)
+
+**Author:** architecture-planner | **Date:** 2026-12-05 | **Baseline:** main @ `c644ec8`, tree clean, v0.6.11; local main AHEAD of `github/main` (`b449cbb`) by 3 wave-6 commits — push FORBIDDEN this wave (installed Qwen 0.6.10 / Claude 0.6.9 — read-only).
+**Inputs:** `.wf-orc/artifacts/diagnostics/diagnostic-fresh-audit-14-2026-12-04.md` (rating A/93.0; 0 CRITICAL / 0 HIGH / 1 MEDIUM / 3 LOW; wave-7 scope = L1+L3 only), `tasks/active/TSK-039…040` (PM round 2, Q1=A resolved), backlog order TSK-039 → TSK-040. M1 (installed lag) + L2 (unpushed ahead) are deploy/git-hygiene findings → W7-D1 / separate authorization, NOT implementation scope.
+**Document relationship:** sections 1–12 (wave 1) and the Wave 5 / Wave 6 sections above are HISTORICAL records — byte-unchanged by this append. Wave-2/3/4 plans live in `.wf-orc/artifacts/implementation/` (working artifacts). This Wave 7 section is the live plan for TSK-039…040.
+**User decision (binding):** Q1=A — bump 0.6.11→0.6.12 inside the wave, repo-only (TSK-040 LAST implementation task, one local commit, NO push). Options B (no bump) / C (bump+deploy) rejected. Deploy = W7-D1 (TSK-041 DEFERRED, created at PM Phase 7, supersedes TSK-038 which stays DEFERRED/superseded — never deleted); W6-D1 runbook → STALE at devops stage.
+
+> **Anchor convention + token hygiene (binding):** line anchors are baseline-relative (HEAD `c644ec8`) — re-grep the quoted citation before editing; lines SHIFT as edits land. The invented Qwen plugin-manifest path (the TSK-039 AC1 grep needle) is deliberately NOT reproduced verbatim in this plan — verbatim wording lives in `tasks/active/TSK-039` §L1 and audit §5 L1 (gitignored surfaces). The constraint is broader than AC1 (which greps README.md only): the invented path must NOT appear verbatim on ANY new live surface. Implementation reports under `.wf-orc/artifacts/` (gitignored) MAY quote it. All TSK-039 edits are single-line / flag-only / docstring-only; no section restructure, no mechanism change.
+
+## W7.1 Hard constraints (apply to every wave-7 task)
+
+1. **Repo-only:** NO `git push`, NO deploy, NO `qwen extensions update`, NO Claude install. Installed copies untouched (Qwen 0.6.10, Claude 0.6.9 — read-only OK). NO `.env` changes. NO deletions in the real repo (AC3 scratch probes on `/tmp` COPIES are explicitly authorized — never the real repo).
+2. **DSL frozen:** 45 transition conditions / 10 counters / states / processes / flag_registry / header Condition Evaluation Map BYTE-UNCHANGED. `workflow.yaml` is NOT touched by TSK-039 at all; TSK-040 edits ONLY the `version:` field (:2).
+3. **Historical surfaces byte-immutable:** `docs/reference/RELEASE-0.6.6…0.6.11.md`, `tasks/done/`, `docs/audits/`, `docs/reviews/`, prior audit artifacts under `.wf-orc/artifacts/diagnostics/`, `docs/architecture/adrs/` (ADR-001…009), wave-1…6 plan sections. Includes `RELEASE-0.6.9.md:44` («optional-manifest path» wave-4 test record) — observation only, W7.3/D4.
+4. **Hand-authored vs generated:** README:38 is OUTSIDE the GENERATED markers (which begin :254) → direct edit, NO template ripple. `scripts/generate_all.py` is hand-authored → direct edit. The generator embeds NEITHER README hand-authored prose NOR itself; no template edit is planned → zero generated diff expected; regen ×2 still mandatory before every commit.
+5. **No version bump inside TSK-039**; the bump belongs exclusively to TSK-040 (8 surfaces, W7.5).
+6. Smoke 20/20 + regen ×2 zero drift + `cmp GEMINI.md AGENTS.md` before EVERY commit; working artifacts → `.wf-orc/artifacts/`, nothing new in repo root; task files/backlog gitignored (no closure commit needed).
+7. **Token hygiene:** the invented manifest path is NOT reproduced verbatim on any new live surface; the binding README replacement preserves the correct `qwen-extension.json` auto-generation claim.
+
+## W7.2 Design decisions (binding)
+
+**D1 — Required-manifest parity: ALL 5 (PM recommendation CONFIRMED — dominant option, no equal trade-off).** The L3 defect class = «primary platform manifest marked optional in `validate_versions()` while the repo contract requires it». Census of the class and its evidence (all verified at `c644ec8`, 2026-12-05):
+
+| Evidence | Finding |
+|---|---|
+| Smoke `check_versions` (`tests/test_smoke.py:179–207`; `MANIFESTS` :74–80 «same set as generate_all.py») | missing ANY of the 5 → `errors.append("missing manifest: …")` → FAIL. The repo contract ALREADY requires all 5. |
+| README platform table (:27–34) + Step 6 (:418–442) | all 5 listed as distribution manifests with required fields; bump procedure covers all 5 + workflow.yaml + 2 test templates. |
+| `git ls-files` | all 5 tracked. `qwen-extension.json` NOT repo-tracked (install-time artifact — README:131 claim correct). |
+| Consumers per manifest | `gemini-extension.json` = primary Qwen/Gemini manifest (Qwen CLI generates `qwen-extension.json` from it at install). `.claude-plugin/plugin.json` = `install_claude.sh:53–54` no-op guard (the existing `required=True` precedent). `.codex-plugin` / `.cursor-plugin` / `.hermes-plugin` = README table + smoke + Step 6 ONLY (no platform installer exists in repo — `scripts/` = generate_all.py, install_claude.sh, uninstall_claude.sh). |
+| Optionality claims on live surfaces | NONE at file level. README:27 «Optional Fields» column = manifest FIELDS, not files. The only optionality claim is the defective docstring itself (:110–111). |
+| Live tests depending on the optional/warning path | NONE. `tests/` = test_smoke.py + 2 manual checklists (0 «manifest» mentions in the .md checklists). Only `check_idempotency` (:113) runs the generator — on the intact root. The wave-4 «optional-manifest path» probe was a scratch test-report event (historical `RELEASE-0.6.9.md:44`, immutable), NOT a permanent test. |
+| Generator scope | repo-local dev tool; runs only in this repo (PM pre-verified). No external consumer tolerates manifest absence. |
+
+→ gemini-only would fix the reported instance but leave 3 same-class analogues (codex/cursor/hermes) — a Bug Fix Extension Protocol violation. No legitimate optionality reason exists (no documented workflow, installer, or test tolerates a missing manifest). This is NOT an equal trade-off → no user question required. **BINDING: set ALL 5 `required=True`** (one dict + docstring rewrite; full generator↔smoke parity).
+
+**D2 — No new ADR; numbering stays 009.** The parity change aligns the generator with the EXISTING smoke/distribution contract — no new architecture, no DSL/contract/component/pattern change (W6.2 D2 precedent). ADRs are byte-frozen historical surfaces → no in-place extension either. Rationale recorded here + in the implementation reports. ADR census verified: ADR-001…009, max 009.
+
+**D3 — Minimal mechanism-preserving diff.** Only the dict flags (4 lines: :114/:116/:117/:118) + docstring (:110–111, 2→3 lines) change. The required/optional MECHANISM (loop :122–135, raise :126, warning prints :127/:147) stays BYTE-IDENTICAL. With all-5 required, the two warning branches become unreachable — left in place (generic defensive mechanism; removal = scope creep + deletion-adjacent). Healthy-path stdout unchanged («Version check: all manifests at X»). Zero generated-byte impact: `validate_versions()` only reads versions for consistency; generated output comes from workflow.yaml + templates (version not embedded — TSK-029/034 precedent). Single call site :452.
+
+**D4 — Observations / follow-ups NOT scheduled this wave (out of L1/L3 class or out of live scope):**
+- (a) `TSK-039` §Description cites a NONEXISTENT `scripts/generate_manifests.py` (gitignored task surface; `scripts/` inventory verified = 3 files, 0 tracked `generate_manifests` hits). Real mechanism = Qwen CLI install-time generation from `gemini-extension.json`. PM to correct the task-file wording at closure; binding edits MUST NOT propagate this reference (the W7.4 README replacement does not mention it).
+- (b) Unreachable warning branches after all-5 required (D3) — left byte-unchanged; do NOT «clean up».
+- (c) `RELEASE-0.6.9.md:44` historical «optional-manifest path» test record — immutable; accurately describes wave-4 behavior at 0.6.9, not a live claim.
+- (d) W6-FU1/FU2/FU3 + numbering-needles/L1-path smoke guards + W5-LINT/NEEDLE + W4-CI/FUZZ/TOKEN/E2E/FM + perf R-backlog — remain PM-triaged; `CLAUDE-doc:467` required-fields row = W6-FU2 (out of class). None expands TSK-039 (2 fix files) or TSK-040 (8 version files).
+
+## W7.3 Bug Fix Extension Protocol — sweep results (mandatory, completed 2026-12-05)
+
+**L1 class (invented platform-manifest paths/names), census over ALL tracked live surfaces** (README, GEMINI/AGENTS, templates/, commands/, skills/, agents/, docs/reference/, docs/architecture/, scripts/, tests/, workflow.yaml — repo-wide ripgrep, gitignore-aware):
+
+| Needle / surface | Result | Disposition |
+|---|---|---|
+| AC1 needle (invented Qwen plugin-manifest path) | EXACTLY 1 hit: `README.md:38` (hand-authored Notes bullet, outside GENERATED markers :254+) | **Fix in TSK-039** (W7.4 edit 1) |
+| `.qwen-extension/` directory fabrications | 2 hits: `implementation-plan.md:665/:667` — Wave 6 HISTORICAL sweep record (describes the wave-6 defect, not a live claim) | immutable, observation only |
+| Fabricated-name needle census: `manifest\.json` (regex form), `.gemini-plugin`, `.claude/manifest`, `.cursor/manifest`, `.codex/manifest`, `.hermes/manifest`, and the wave-6 `.qwen-extension/` directory+manifest-file combination (verbatim path lives in TSK-036 §A / audit-13 §5 — gitignored, NOT reproduced here) | 0 hits | clean |
+| `generate_manifests` | 0 tracked hits; `scripts/` = generate_all.py, install_claude.sh, uninstall_claude.sh | TSK-039 task-file reference fabricated (gitignored) → D4(a) |
+| `CLAUDE-CODE-OFFICIAL-REQUIREMENTS.md:466` (wave-6 fix) | VERIFIED correct: `qwen-extension.json` (автогенерация из `gemini-extension.json` при установке) | unchanged |
+| README:33 table row / :131 auto-gen note / :188 install-metadata | all correct (`qwen-extension.json` not repo-tracked — verified; `.qwen-extension-install.json` = REAL installed-metadata file) | unchanged |
+| `QWEN-CODE-OFFICIAL-REQUIREMENTS.md:276` + :326–331 | correct (`qwen-extension.json` обязательно — манифест; required fields = `name`+`version`) | unchanged |
+| `CLAUDE-CODE-OFFICIAL-REQUIREMENTS.md:467` required-fields row | W6-FU2 (required-field claims class, NOT manifest/path names) | unchanged, follow-up |
+| agents/ commands/ templates/ skills/ GEMINI/AGENTS | 0 manifest-fabrication hits | clean |
+
+**L3 class (optional primary manifests), census:** `validate_versions()` dict :113–119 — gemini/codex/cursor/hermes `False` (the reported instance + 3 analogues); claude `True` (precedent). Smoke `MANIFESTS` :74–80 = same 5, all required (missing → error). No other optional-manifest mechanism in `scripts/` (install_claude.sh guard = required precedent; uninstall_claude.sh = no manifest logic). → **ALL 5 `required=True`** (D1). One dict, one docstring. No other files in this sweep.
+
+**PM pre-verified claims: ALL CONFIRMED** — exactly 1 occurrence of the invented path; smoke already requires all 5; no live test depends on the optional path; all 5 tracked; generator repo-local. Ripple L1: README is the sole live carrier (1 hit). No template ripple (README:38 hand-authored).
+
+## W7.4 TSK-039 — binding edits (2 fix files, ONE local commit)
+
+**Edit 1 — L1, `README.md:38`** (hand-authored Notes bullet). Replace the WHOLE line with (binding baseline; CI may refine wording — semantics binding: remove the invented path, keep the correct auto-generation claim):
+
+```
+- **Qwen Code** auto-generates `qwen-extension.json` from `gemini-extension.json` at install time via `qwen extensions install` — no separate Qwen manifest file is needed in the repo
+```
+
+Single line; siblings :33/:131/:188 + ALL GENERATED blocks byte-unchanged; no template edit, no ripple.
+
+**Edit 2 — L3, `scripts/generate_all.py` dict flags:** :114 `"gemini-extension.json": ("json", False)` → `("json", True)`; :116 `.codex-plugin` → `("json", True)`; :117 `.cursor-plugin` → `("json", True)`; :118 `.hermes-plugin` → `("yaml", True)`. :115 `.claude-plugin` byte-unchanged (already True). Dict keys/order/formats unchanged.
+
+**Edit 3 — docstring :110–111** (2 lines → 3; binding baseline, CI may refine wording within the semantic contract «all 5 required + smoke parity + install guard note»):
+
+```
+    All five platform manifests are REQUIRED (same set as smoke check_versions
+    in tests/test_smoke.py) — a missing manifest is a loud error, not a warning.
+    install_claude.sh additionally guards `.claude-plugin/plugin.json`.
+```
+
+:108 summary line + :112 closing `"""` byte-unchanged. Mechanism (:122–147) byte-unchanged (D3).
+
+**Do NOT touch:** workflow.yaml (TSK-040 only), any version surface, templates/, generated surfaces, historical surfaces, `tests/` (no live test change needed — D1; AC3 scratch probes are CTE/CI verification, NOT permanent tests; if CTE adds a permanent guard, count claims must stay synced per AC4), `.qwen-extension-install.json` mentions, CLAUDE-doc:467 (W6-FU2), the warning branches (D3/D4b).
+
+**Acceptance (task AC1–8 + these):**
+- AC1: `grep -rn "<AC1 needle>" README.md` → 0 hits (exit 1); correct `qwen-extension.json` claim preserved; GENERATED blocks byte-unchanged.
+- AC2: dict all 5 `True`; docstring consistent with the actual required set (semantic needles: «REQUIRED» / «all five» / smoke parity).
+- AC3: scratch probes on a `/tmp` COPY (PROJECT_ROOT = `Path(__file__).parent.parent` :33 → copy-local): delete EACH newly-required manifest (gemini, codex, cursor, hermes) → `python3 scripts/generate_all.py` exits 1 with «Required manifest not found: <path>» (P6-class loud failure). Claude probe = regression (already required). NEVER the real repo.
+- AC4: `python3 tests/test_smoke.py` → 20/20 PASS exit 0 (check count unchanged). AC5: generator ×2 zero drift (`git status --porcelain` empty) + `cmp GEMINI.md AGENTS.md` identical.
+- AC6: both sweeps executed + recorded (W7.3 → implementation report, fold/defer decisions). AC7: ONE local fix commit referencing TSK-039 + L1/L3, project git-log style, NO push; historical surfaces + workflow.yaml byte-unchanged. AC8: report → `.wf-orc/artifacts/implementation/implementation-report-TSK-039.md`.
+- Expected FIX diffstat: **2 files, +8/−7** (README +1/−1; generate_all.py +7/−6 = docstring −2/+3 + dict −4/+4). Docstring wording refinement may shift ±1 line — the file SET + semantic needles are authoritative (TSK-040 «SET is authoritative» precedent). This plan append rides along in the commit (W7.6), counted in the wave diffstat, NOT in the 2-fix-file acceptance.
+
+## W7.5 TSK-040 — atomic bump 0.6.11 → 0.6.12 (LAST implementation task, ONE commit)
+
+Baseline census RE-VERIFIED at `c644ec8` (2026-12-05): exactly 8 surfaces carry 0.6.11, at the exact lines below (≡ README Step 6 set). Re-grep at execution time — lines may shift after TSK-039; the SET is authoritative. Formats binding (quoted/unquoted/needle):
+
+| # | Surface | Anchor | Current → Target |
+|---|---|---|---|
+| 1 | `workflow.yaml` | :2 | `version: "0.6.11"` → `version: "0.6.12"` (quoted; ONLY line touched in the file) |
+| 2 | `gemini-extension.json` | :4 | `"version": "0.6.11"` → `"0.6.12"` |
+| 3 | `.claude-plugin/plugin.json` | :5 | same |
+| 4 | `.codex-plugin/plugin.json` | :4 | same |
+| 5 | `.cursor-plugin/plugin.json` | :5 | same |
+| 6 | `.hermes-plugin/plugin.yaml` | :2 | `version: 0.6.11` → `version: 0.6.12` (UNQUOTED) |
+| 7 | `tests/qwen-compatibility-test.md` | :8 | `- **wf-orc version:** 0.6.11` → `0.6.12` (exact needle) |
+| 8 | `tests/claude-compatibility-test.md` | :8 | same needle |
+
+Expected diffstat: **8 files, +8/−8** (same-length version string; verify `git diff --numstat` before commit). OUT of scope: README illustrative sed examples (Step 6 shows 0.6.3/0.6.4 — NOT live claims), historical RELEASE pointers, this plan's wave records (append-only), `RELEASE-0.6.12.md` + README tree line (TDW docs stage), generated surfaces (carry no version — verify, don't hand-edit), installed copies.
+
+**Acceptance (task AC1–6):** 0 stale `0.6.11` hits in the 8 files; smoke 20/20 (check 4 `check_versions` green); generator ×2 zero drift; GEMINI ≡ AGENTS; workflow.yaml diff = ONLY the version line (Δ0 DSL bytes); historical surfaces byte-unchanged; diffstat exactly 8 files +8/−8; ONE separate local bump commit referencing TSK-040 + Q1=A (precedent `bf1b0ca` «chore(release): bump version to 0.6.11 (TSK-037, Q1=A)»), NO push; report → `.wf-orc/artifacts/implementation/implementation-report-TSK-040.md`. Post-commit state for devops/TDW: repo 0.6.12, installed Qwen 0.6.10 / Claude 0.6.9, local commits ahead of `github/main` (3 wave-6 + wave-7) — W7-D1 DEFERRED runbook at devops stage.
+
+## W7.6 Ordering, commits, regeneration
+
+1. **TSK-039** (2 hand-authored fix files + this plan append) → commit `fix(generator): enforce all-5 required-manifest parity + correct README Qwen manifest note (TSK-039, L1+L3 + analogues)`
+2. **TSK-040** (8 version surfaces, ONLY after TSK-039 committed) → commit `chore(release): bump version to 0.6.12 (TSK-040, Q1=A)`
+3. **CR** (application review) → **test + perf** (parallel, BOTH complete before devops) → **devops** (T67 infra review): prepare `.wf-orc/artifacts/infrastructure/deploy-0-6-12-w7-d1.md` (Steps A–E, authorization matrix, rollback; W6-D1 precedent) + scratch lifecycle verification at 0.6.12; mark W6-D1 runbook (`deploy-0-6-11-w6-d1.md`) STALE (targets 0.6.11). NO deploy execution.
+4. **TDW** (T70): `RELEASE-0.6.12.md` + README tree line (hand-authored section, outside GENERATED markers) → docs-stage commit (`c644ec8` precedent).
+5. **PM Phase 7:** create TSK-041 (DEFERRED deploy 0.6.12, W7-D1) superseding TSK-038 (stays DEFERRED/superseded, never deleted; DEFERRED ≠ DONE — execution only on separate explicit authorization); bulk-close TSK-039/040; record D4 observations for triage.
+
+This Wave 7 plan append (AP input artifact, tracked surface) rides along in the **TSK-039 commit** — wave-5/6 precedent (plan append counted in the wave diffstat; the «2 fix files» acceptance counts FIX files only). No third implementation commit; tree clean after each. After EVERY task: `python3 scripts/generate_all.py` ×2 (second run zero diff), `cmp GEMINI.md AGENTS.md`, `python3 tests/test_smoke.py` → 20/20 exit 0, tree clean after commit. Expected regenerated diff: **NONE** for both tasks (no template edit; generator embeds neither README hand-authored prose nor itself; version not embedded in generated output). GEMINI/AGENTS content unchanged across the whole wave. NO push at any point.
+
+## W7.7 Wave-level acceptance criteria
+
+- 2/2 in-scope audit findings (L1, L3) + 3 confirmed L3 analogues fixed; coverage ≡ backlog map (L1→039, L3→039 all-5 parity); sweep dispositions + D4 observations recorded in the implementation reports.
+- AC1 needle grep over README.md → 0 hits; siblings (README:33/:131/:188) + CLAUDE-doc:466 + QWEN-doc:276 byte-unchanged; `.qwen-extension-install.json` mentions untouched.
+- `validate_versions`: all 5 `required=True`; docstring consistent; mechanism byte-unchanged; scratch loud-failure probes 4/4 newly-required (+ claude regression) exit 1 with «Required manifest not found».
+- DSL: `git diff c644ec8..HEAD -- workflow.yaml` = ONLY the version line (+1/−1); 45 conditions / 10 counters / states / processes / flag_registry / header byte-unchanged.
+- Historical surfaces: `git diff c644ec8..HEAD -- docs/reference/RELEASE-*.md tasks/done/ docs/audits/ docs/reviews/ docs/architecture/adrs/` EMPTY; wave-1…6 plan sections byte-unchanged (this append is the only plan diff).
+- Smoke 20/20 (check count unchanged), regen ×2 zero drift, GEMINI ≡ AGENTS; versions 0.6.12 ×8; bump diffstat exactly 8 files +8/−8.
+- Exactly 2 implementation commits (TSK-039: 2 fix files + plan; TSK-040: 8 files +8/−8) + 1 TDW docs-stage commit; NO push; installed untouched; no `.env`; no deletions; tree clean.
+- W7-D1 runbook prepared + W6-D1 marked STALE; TSK-041 DEFERRED created at Phase 7; deploy NOT executed.
+
+## W7.8 Risk notes
+
+1. **Self-match / token hygiene:** never quote the invented manifest path verbatim in this plan, wave edits, or any docs/-placed surface (AC1 greps README; the binding constraint is broader). Reports under `.wf-orc/artifacts/` are exempt (gitignored, outside the grep).
+2. **Needle fragility:** README edit = single hand-authored line outside markers; generator edit = dict flags + docstring only. NO agent surface, JSON block, forced variant, or DoD section is touched this wave → smoke check 15 flag-contract neutral by construction.
+3. **Scratch-probe safety:** AC3 probes run ONLY on `/tmp` copies (PROJECT_ROOT is `__file__`-relative :33 → copy-local); real repo manifests NEVER deleted; the «NO deletions» constraint stays intact.
+4. **Unreachable warning branches (D3/D4b):** left byte-unchanged; do NOT «clean up» — removal = scope creep. Historical `RELEASE-0.6.9.md:44` optional-path record stays immutable.
+5. **Scope-creep guards:** W6-FU*/W5/W4 backlogs, CLAUDE-doc:467, the `generate_manifests` task-file reference, M1/L2 deploy/git-hygiene = observations/follow-ups, NOT wave-7 edits (TSK-039 = 2 fix files; TSK-040 = 8 version files). Do NOT «actualize» historical wave records.
+6. **SPOF posture:** generator + workflow.yaml validity remain the single points of failure, guarded by smoke checks 1–3/6. This wave STRENGTHENS the generator guard (loud failure on missing primary manifests; full generator↔smoke parity) — no new failure mode on the healthy path (stdout + generated bytes unchanged).
+7. **Version-line isolation:** TSK-040 touches `workflow.yaml:2` ONLY; DSL byte-frozen otherwise; the +8/−8 diffstat gate catches accidental extra edits.
+
+## W7.9 Phase 1 audit decision
+
+- `security_requirements_exist: false` — no auth, secrets, network, PII, input-handling or compliance surface; edits are documentation prose + generator validation flags.
+- `ui_needed: false` — no user interface; all surfaces are CLI/docs/config.
+- `data_design_needed: false` — no ETL, data model, schema or query work.
+- `deployment_only: false` — hand-authored code + docs edits required (code-implementer path).
+
+**No specialized audits needed** → proceed directly to code-implementer (T13) after this plan. Standard pipeline continues: CR → test+perf → devops → TDW → PM closure. Deploy (W7-D1 / TSK-041) remains DEFERRED — separate user authorization, post-workflow.
