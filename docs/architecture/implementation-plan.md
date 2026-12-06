@@ -936,3 +936,158 @@ This Wave 7 plan append (AP input artifact, tracked surface) rides along in the 
 - `deployment_only: false` — hand-authored code + docs edits required (code-implementer path).
 
 **No specialized audits needed** → proceed directly to code-implementer (T13) after this plan. Standard pipeline continues: CR → test+perf → devops → TDW → PM closure. Deploy (W7-D1 / TSK-041) remains DEFERRED — separate user authorization, post-workflow.
+
+---
+
+# Wave 8 — fifteenth independent audit fixes (TSK-042…046, target v0.6.13)
+
+**Author:** architecture-planner | **Date:** 2026-12-06 | **Baseline:** main @ `b51fb8b` == `github/main`, tree clean, v0.6.12; installed Qwen **0.6.12** ≡ repo (gitCommit `b51fb8b` = HEAD, no lag), Claude **0.6.9** (Step E never authorized — read-only, do NOT touch).
+**Inputs:** `.wf-orc/artifacts/diagnostics/diagnostic-fresh-audit-2026-12-06.md` (299 lines, read fully; rating **A / 95.75**, 0 CRITICAL / 0 HIGH / **1 MEDIUM / 1 LOW**; wave-8 scope = **M1 + L1 only** = R1+R2+R3), `tasks/active/TSK-042…046` (PM round 2, Q1=A resolved, ALL read), backlog Wave 8 section (APPROVED), `/tmp/wf_audit/probe_mutations.sh` + `mut_results.txt` (8/8 routing CAUGHT, B1–B7 blind) + `check_consistency2.py` (reference scanner: 0 broken links, exemption rules). **R4 NOT authorized** (e2e dry-run simulator, live-registry test, token-budget regression) — carried follow-ups only.
+**Document relationship:** sections 1–12 (wave 1) and the Wave 5 / Wave 6 / Wave 7 sections above are HISTORICAL records — byte-unchanged by this append. Wave-2/3/4 plans live in `.wf-orc/artifacts/implementation/`. This Wave 8 section is the live plan for TSK-042…046.
+**User decision (binding):** Q1=A — bump 0.6.12→0.6.13 inside the wave, repo-only (TSK-046 LAST implementation task, one local commit, NO push). Options B (no bump) / C (bump+deploy) rejected. Deploy = W8-D1 (**TSK-047 RESERVED**, DEFERRED file created at PM Phase 7 with devops runbook incl. CI-first-run verification; TSK-038/041 precedent; DEFERRED ≠ DONE).
+**ADRs:** ADR-010 (dynamic surface-consistency guards B1–B7), ADR-011 (minimal CI gate). Numbering census verified: max existing/cited = 009 → 010/011; ADR-001…009 byte-immutable.
+
+> **Anchor convention (binding):** line anchors are baseline-relative (HEAD `b51fb8b`) — re-grep the quoted citation before editing; lines SHIFT as edits land. The SET of surfaces/needles is authoritative over exact line numbers (TSK-040 precedent). Large-file protocol: `tests/test_smoke.py` (2079 lines), `workflow.yaml` (1969), this plan (>1000) — grep first, read 200-line chunks, never skip.
+
+## W8.1 Hard constraints (apply to every wave-8 task)
+
+1. **Repo-only:** NO `git push`, NO deploy, NO `qwen extensions update`, NO Claude install; real `~/.claude` / `~/.qwen/extensions` read-only OK. NO `.env` changes. NO deletions in the real repo (scratch `/tmp` COPIES for probes explicitly authorized — never the real repo). NO `sudo` (shellcheck local install = user-manual follow-up).
+2. **DSL byte-frozen:** 45 transition conditions / 10 counters / states / processes / flag_registry / header Condition Evaluation Map BYTE-UNCHANGED. `workflow.yaml` touched ONLY by TSK-045 (comment lines) and TSK-046 (`version:` line :2). Verify via diff — comment/version lines only.
+3. **Historical surfaces byte-immutable:** `docs/reference/RELEASE-0.6.6…0.6.12.md`, `tasks/done/`, `docs/audits/`, `docs/reviews/`, prior `.wf-orc/artifacts/diagnostics/`, `docs/architecture/adrs/` (ADR-001…009), wave-1…7 plan sections, wave-1 `system-architecture.md` notes + `component-specifications.md` (do NOT actualize historical «8 checks»/«20 checks» records — W5 over-reach guard precedent).
+4. **Hand-authored vs generated:** `agents/*.md`, `tests/test_smoke.py`, README prose, `.github/` = hand-authored → direct edit. Generated files ONLY via templates + `python3 scripts/generate_all.py` ×2 zero drift; `cmp GEMINI.md AGENTS.md` byte-identical. NO template edit planned → zero generated diff expected across the wave (version not embedded in generated output; agents hand-authored).
+5. **New smoke checks DYNAMIC** (computed from file contents), `--root`-aware, non-mutating, **scratch-safe** (`git archive` copies lack gitignored files — guards reference tracked surfaces only). NO hardcoded pass-lists. REUSE existing helpers (`FRONTMATTER_RE`, `MANIFESTS`, `read_text`, `load_workflow`) — do NOT duplicate checks 3/4/8/16 logic.
+6. **Claims sync bounded:** live check-count carriers = **README.md:626** («20 checks» + enumeration) + smoke module docstring (append history) + pytest collection parity ONLY. NO new numeric count claims on other surfaces (the system-architecture addendum describes guard CLASSES, not counts). Historical surfaces immutable; TDW re-verifies claims at docs stage.
+7. **Per task:** smoke green + regen ×2 zero drift + `cmp GEMINI AGENTS` + tree clean before commit; ONE local commit in project git-log style; ≤25 turns; working artifacts → `.wf-orc/artifacts/` (nothing new in repo root); implementation report per task (orphan-check evidence).
+8. **Mutation probes ONLY on scratch copies** (`/tmp`, `git archive HEAD | tar -x`, `--root`); routing M1–M8 must stay **8/8 CAUGHT** after every smoke change; each probe batch includes a **healthy-control scratch run (exit 0)** before mutation assertions (W8.10 risk 1).
+9. **Bounded Bug Fix Extension sweeps** (W8.3) — in-class folds only; out-of-class → follow-ups, do NOT expand («не раздувай», wave-4 decision-5 precedent).
+
+## W8.2 Design decisions (binding for implementers)
+
+**D1 — Check granularity + numbering (ADR-010).** B3+B6 MERGE into one frontmatter-contract check (single parse pass; error messages name the violated invariant). TSK-042 appends checks **21–23** (21 frontmatter contract B3+B6, 22 manifest required-fields B4, 23 splitting B5) → count **23**. TSK-043 appends **24–26** (24 README live-version B1, 25 cross-link linter B2, 26 artifact-path contract B7) → count **26 FINAL**. `CHECKS` list append-only; existing 20 byte-unchanged in behavior; pytest `test_*` wrappers += 6 (collection == 26); docstring history paragraph per task (existing style). Within backlog ranges (23–24 / 26–27), lower bound chosen via the merge.
+
+**D2 — B4 field-set source (mechanism + rationale, ADR-010).** Single documented contract constant `MANIFEST_REQUIRED_FIELDS` in `test_smoke.py`, source-cited: README.md:27-34 «Platform-Specific Manifest Fields» Required Fields column = the repo distribution contract; `docs/reference/QWEN-CODE-OFFICIAL-REQUIREMENTS.md:326-331` (name+version) + `CLAUDE-CODE-OFFICIAL-REQUIREMENTS.md:306-310` (name) = platform minimums (subset). TWO-way enforcement: (1) each of the 5 manifests carries every constant field with a NON-EMPTY value; (2) constant ≡ required-sets dynamically parsed from the README table (per manifest row: col 2 backtick path, col 3 backtick field names; Qwen «auto-generated» row skipped). **Loud FAIL if <5 manifest rows / expected columns absent** (never silent pass). Field sets (verified present on `b51fb8b` 2026-12-06): `gemini-extension.json` {name, version, description, contextFileName}; `.claude-plugin`/`.codex-plugin`/`.cursor-plugin`/`.hermes-plugin` {name, version, description}. Rationale: pure table-derivation lets a weakened table silently weaken the guard; pure constant drifts from the table; constant+cross-check catches BOTH. Official docs cited as rationale, NOT parsed (prose, fragile). Record this rationale in the TSK-042 implementation report (task AC7).
+
+**D3 — B1 fence-aware live-version semantics (ADR-010).** Scan README prose OUTSIDE: (a) fenced blocks (```…``` DOTALL), (b) GENERATED marker sections (`<!-- BEGIN GENERATED:…-->…<!-- END GENERATED:…-->`), (c) markdown link targets, (d) backtick path tokens, (e) `RELEASE-X.Y.Z` filename tokens (historical pointers). Remaining semver mentions (generic `\b\d+\.\d+\.\d+\b`, NOT a hardcoded `0.6` prefix) must ≡ `workflow.yaml` version. Current live mentions = **0** → vacuous PASS (verified). **Probe adaptation BINDING:** the audit B1 probe mutated a FENCED tree occurrence (README:111 `RELEASE-0.6.12.md` inside the repo-tree fence) — the adapted regression probe MUST inject/alter an OUTSIDE-fence live mention (e.g. append «Current version: 0.6.11» prose) → FAIL check 24. Fence content + RELEASE pointers are intentionally historical/illustrative — do NOT «fix» them. Guarding RELEASE-pointer target existence is B2's job, not B1's.
+
+**D4 — B2 link-linter scope + exemptions + allowlist (ADR-010).**
+- **Scope (tracked live surfaces):** `README.md`, `GEMINI.md`, `AGENTS.md`, `agents/*.md`, `skills/**/*.md`, `commands/wf-orc/*.md`, `templates/**/*.md` + `*.tmpl`, `docs/reference/*.md` EXCLUDING `RELEASE-*.md`. **Out of scope:** `docs/architecture/` (historical wave records cite nonexistent paths by design — W7.3), `RELEASE-*.md` (historical), gitignored working surfaces.
+- **Candidates:** markdown links `[..](target)` + backtick paths containing `/` with extension whitelist (md|py|sh|yaml|yml|json|tmpl) — reference rules from audit `check_consistency2.py` (0 broken on the clean repo).
+- **Generic exemptions (documented in the check):** fences stripped; external URLs (http/https/mailto) + pure anchors skipped; anchor fragments stripped; placeholder metacharacters (`<`,`>`,`{`,`}`,`*`,`$`) skipped; absolute/`~/` paths skipped; **`WORKING_PREFIXES`** skipped — `.wf-orc/`, `tasks/`, `test/`, `docs/context/`, `docs/requirements/`, `docs/security/`, `docs/ui-ux/`, `docs/data/`, `docs/testing/`, `docs/performance/`, `docs/infrastructure/`, `docs/guides/` (project-workflow surfaces, gitignored/absent in the extension repo AND in scratch copies — resolving them would false-FAIL every scratch run). **Resolution:** file-relative OR repo-root (either exists → pass).
+- **Allowlist (narrow, commented, keyed by (source file, exact target)):** (1) `docs/reference/QWEN-CODE-OFFICIAL-REQUIREMENTS.md` → `extension/introduction.md` + `extension/getting-started-extensions.md` (external official Qwen docs; siblings `sub-agents.md`/`skills.md` have no `/` → naturally out of backtick scope); (2) `skills/git-workflow-patterns/SKILL.md` → `.github/PULL_REQUEST_TEMPLATE.md` (illustrative target-project path). **NO broad `.github/*` skip** — TSK-044 adds a real `.github/workflows/ci.yml`; a broken link to it MUST fail. Any additional legitimate exception found at implementation → narrow allowlist entry + rationale in the implementation report (no silent skips).
+
+**D5 — B7 three-surface artifact-path contract (ADR-010).** Families (6, documented contract scope ≡ audit §2.3 verified set): `reviews/review-<TSK-ID>`, `implementation/implementation-report` (variant forms), `testing/test-report`, `diagnostics/diagnostic-` (task-scoped), `context/doc-review-state`, `workflow/workflow-complete` (variant forms). Mechanism: extract path tokens from `workflow.yaml file_conventions.agent_file_responsibilities[].creates/reads` (owner agent = the entry containing the path); family membership by filename-stem needles; require each family's **directory + stem** to agree across (1) YAML, (2) `docs/reference/FILE_STRUCTURE.md`, (3) the owner agent's file text (File Naming Notes / diagnostic-naming prose). Variant normalization: glob (`*`), `-<TSK-ID>`, `<TSK-ID-or-slug>-<date>` suffix forms collapse to the family stem; **directory part compared exactly** (B7 probe drifts `reviews` → `docs/reviews` → caught). Symmetric: a family present in one surface but absent/drifted in another → FAIL naming surface + path. Extraction MUST capture drifted directories (not only `.wf-orc`-prefixed tokens) so the probe's `docs/reviews` mutation is seen, not skipped. **DSL byte-frozen: fix the check, NEVER edit `file_conventions` values to satisfy it.** Checklist 4th surface (`tests/*.md`): **DEFERRED** (illustrative references only — qwen-compatibility-test.md:62-63; W4-FUZZ residual follow-up; recorded decision).
+
+**D6 — TSK-045 scope (L1 + folded sweep analogues).** L1a: `agents/code-implementer.md` Input Data express entry block. L1b: `workflow.yaml:300-304` comment precision. FOLDED (W8.3a, PM-authorized «express-doc analogues on CR/CTE/PM»): `agents/comprehensive-test-engineer.md` Input express-absence note + Output express-variant note; `agents/code-reviewer.md` Output express-variant note. **Additive prose ONLY** — no flag/JSON-contract/routing changes (check 15 neutral); DSL frozen; notes align agent prose to the EXISTING express-correct DSL (T_EXPRESS_TEST artifacts YAML:847-851, T_EXPRESS_DONE YAML:864-877 — no architecture docs).
+
+**D7 — CI gate design (ADR-011).** `.github/workflows/ci.yml` NEW; triggers `push`(main) + `pull_request`; `permissions: contents: read`; single `ubuntu-latest` job; steps: `actions/checkout` + `actions/setup-python` (CURRENT STABLE MAJORS verified at implementation via context7/web — no invented tags; python-version a supported 3.x), `pip install -r requirements.txt`, `python3 tests/test_smoke.py`, `bash -n` both scripts, `shellcheck` both scripts (runner-provided; verify preinstalled; if absent → explicit `apt-get install` step IN WORKFLOW, never local sudo). **Security binding:** no secrets, no `github.event.*` interpolation in `run:` blocks, no write permissions, official actions only. Minimal scope: no matrix/installer-fuzz/live-registry/token-budget (R4 NOT authorized). Shellcheck script findings: record + disposition; style fixes OUT of scope unless trivially safe AND AP-approved; NO blanket disables. Verification without push: `yaml.safe_load` + `actionlint` if available (do NOT install) + local dry-run of exact commands; shellcheck = CI-first-run item → devops runbook (TSK-047) «verify CI green on first authorized push».
+
+**D8 — ADRs.** ADR-010 (surface guards, extends ADR-003/006/007) + ADR-011 (CI gate). Existing ADR-001…009 byte-immutable; new files are additions.
+
+**D9 — system-architecture.md / component-specifications.md / data-flow.md.** APPEND a short Wave-8 addendum to `system-architecture.md` (regression-protection layer + CI component; **NO numeric count claims** — count stays single-carrier README:626). Historical v0.6.6 notes byte-unchanged. Addendum rides in the **TSK-044 commit** (the CI component materializes there). `component-specifications.md` (§5 wave-1 «8 checks» record) + `data-flow.md` NOT touched — historical records, no data-flow change, do NOT actualize historical counts.
+
+## W8.3 Bug Fix Extension Protocol — sweep results (mandatory, completed 2026-12-06)
+
+**(a) express-doc class** — express-path agents CR/CTE/PM (programmatic grep + read on `b51fb8b`; PM backlog decision-6 bound «express-doc analogues on CR/CTE/PM»):
+
+| Agent | Evidence | Disposition |
+|---|---|---|
+| project-manager | express detection/criteria/result example :128-140, :212, :249-260 | documented — **no gap** |
+| code-reviewer | Input Data lane-independent (code artifacts only); :185 T_EXPRESS_TEST scoping documented (wave-3 TSK-020). **Output Data** «Application PASS → CTE+PA (parallel): … system_architecture_document, adrs» — express variant (T_EXPRESS_TEST → **CTE ONLY**, artifacts = source_code/unit_tests/implementation_report/code_review_report ≡ YAML:847-851, architecture absent) NOT noted | **IN-CLASS → FOLD TSK-045:** additive Output Data express note |
+| comprehensive-test-engineer | `grep EXPRESS\|express` → **0 hits**. Input Data lists `system_architecture_document`, `adrs` (absent in express). Output Data «On PASS → devops» (express T_EXPRESS_DONE → **PM**, YAML:864-877) | **IN-CLASS → FOLD TSK-045:** additive Input express-absence note + Output express-variant note |
+| code-implementer | Input Data :77-92 — no express/backlog (L1a proper) | **FIX TSK-045** |
+
+DSL cross-check: T_EXPRESS_TEST/T_EXPRESS_DONE artifacts are ALREADY express-correct (no architecture docs) → the folded notes align agent prose to the EXISTING frozen DSL; no DSL edit needed/allowed. **Out-of-class (NOT folded):** needle-phrase guards O1/O2/numbering/W5-NEEDLE; R4 e2e/token/live-registry; installer fuzz.
+
+**(b) «N transitions INTO/OUTOF» count-phrasing class** — workflow.yaml comments/header + commands + templates + GEMINI/AGENTS + orchestrate (programmatic):
+
+| Site | Claim | Recount (python, `b51fb8b`) | Disposition |
+|---|---|---|---|
+| workflow.yaml:300-302 | «15 transitions carry this field — the 9 transitions INTO code-implementer … plus its 6 outgoing» | state-field total **15** ✓; state-carrying incoming **9** ✓; outgoing **6** ✓; TOTAL incoming **10** (T01_EXPRESS stateless) — phrasing reads as the complete incoming set | **FIX TSK-045b** (comment-only): «9 **state-carrying**» + T01_EXPRESS intentionally-outside sentence; «15» stays true (re-count after edit) |
+| other incoming/outgoing mentions (:96-97/:110-112/:128/:143-148/:166-172/:407-420) | qualitative scoping rules, NO counts | n/a | clean |
+| commands/templates/GEMINI/AGENTS/orchestrate `\d+ transitions` | 0 per-agent INTO/OUTOF count hits | n/a | clean |
+
+Total-count claims (45/12/14/10/11) = a DIFFERENT class, already guarded (checks 6/8/16) — out of (b) scope.
+
+**Structural-guard duplication sweep (TSK-042/043 bounded):** check 3 = COMMAND frontmatter only (agents/skills NOT covered → B3 new); check 4 = versions only (required fields NOT covered → B4 new); check 8 = agents/skills COUNTS + README skills claim (name≡file / disallowedTools / splitting NOT covered → B3/B5/B6 new); check 16 = header mirror (unrelated). `MANIFESTS` + `FRONTMATTER_RE` + `read_text`/`load_workflow` REUSED. B7 vs check 8: counts ≠ paths, no overlap. **No duplication.**
+
+## W8.4 TSK-042 — structural guards B3/B4/B5/B6 (wave 1, est. 16 turns, ONE commit)
+
+**Files:** `tests/test_smoke.py` (+checks 21–23 + docstring history + 3 pytest wrappers), `README.md:626` (count + enumeration), **+ this plan append + ADR-010/011** (AP artifacts ride along, W7 precedent).
+**Binding check specs:** D1 + D2 + task-file B3/B5/B6:
+- **check 21** «agent/skill frontmatter contract (B3+B6)»: all `agents/*.md` + `skills/*/SKILL.md`; byte-0 frontmatter (`FRONTMATTER_RE`), valid YAML, `name` ≡ stem (agents) / dir (skills), non-empty `description`; agents: `maxTurns` numeric, `disallowedTools` ⊇ {Agent,agent,Task,task}; error messages name invariant + file. Dynamic glob — no pass-lists.
+- **check 22** «manifest required-fields schema (B4)»: D2 mechanism (constant + README-table cross-check, non-empty values, loud parse failure).
+- **check 23** «skill splitting ≤500 (B5)»: line count every `skills/*/SKILL.md` (current max 477 ci-cd-patterns); >500 → FAIL naming file + count.
+**Claims sync (same commit):** README:626 «20 checks» → «23 checks» + enumeration += 3 classes (existing style); docstring append TSK-042 paragraph; `pytest --collect-only` == 23.
+**Acceptance (task AC1–7 + these):** smoke 23/23 exit 0, tree clean; adapted B3/B4/B5/B6 scratch probes → **4/4 exit=1** FAIL naming check 21/22/23; routing M1–M8 **8/8 CAUGHT**; healthy-control scratch exit 0; alternate-target spot-verify per class (rename a DIFFERENT agent, drop disallowedTools on a DIFFERENT agent, pad a DIFFERENT skill, remove a field from a DIFFERENT manifest); table-weakening probe (remove a required field from a README table row, scratch) → check 22 cross-check FAIL (D2); regen ×2 zero drift; GEMINI≡AGENTS; **workflow.yaml UNTOUCHED**; historical empty diff; ONE commit `fix(smoke): … (TSK-042, M1/R1)`; report → `.wf-orc/artifacts/implementation/implementation-report-TSK-042.md` (incl. B4 rationale).
+**Expected diffstat:** tests +~150-220/−0 (appended; existing code byte-unchanged), README +~4/−3 (count + enumeration); plan append + ADRs counted in wave diffstat, NOT fix-file acceptance.
+
+## W8.5 TSK-043 — surface-consistency guards B1/B2/B7 (wave 2, est. 16, after 042, ONE commit)
+
+**Files:** `tests/test_smoke.py` (+checks 24–26 + docstring + 3 wrappers), `README.md:626` (23→26 + enumeration). Sequential after 042 (shared files).
+**Binding:** D3 (B1), D4 (B2), D5 (B7). Reuse 042 helpers/parsers; do NOT duplicate check 8 counts / check 16 mirror.
+**Acceptance (task AC1–7 + these):** smoke 26/26 exit 0, tree clean; adapted probes — B1 outside-fence injection → FAIL check 24; B2 `](docs/reference/NONEXISTENT-` → FAIL check 25; B7 file_conventions review-path drift → FAIL check 26; B3–B6 stay CAUGHT; M1–M8 8/8; healthy-control exit 0. B7 spot-verify: drift in FILE_STRUCTURE.md OR an agent's File Naming Notes (not only YAML) also FAILS (genuinely 3-surface). B2: removing a real link target file (scratch) FAILS; the 2 known exceptions stay green without broad suppression; allowlist narrow + commented. Claims synced 26 (grep no stale live count); **DSL byte-frozen** (file_conventions NOT edited). ONE commit `fix(smoke): … (TSK-043, M1/R1)`; report → `implementation-report-TSK-043.md`.
+
+## W8.6 TSK-044 + TSK-045 (wave 3, PARALLEL-safe, file-disjoint)
+
+**TSK-044 (est. 10):** `.github/workflows/ci.yml` ONLY (+ `system-architecture.md` Wave-8 addendum, AP artifact D9). D7 binding. **Acceptance (task AC1–6):** valid YAML (`yaml.safe_load`), triggers push(main)+pull_request, 5 gate steps, verified action versions (no invented tags), `permissions: contents: read`, no event interpolation; local dry-run green (pip satisfied, smoke 26/26, `bash -n` exit 0); shellcheck runner-side documented (local absence recorded, no local install); smoke count UNCHANGED (26); additive-only (no scripts/tests/DSL/manifest edits); historical byte-unchanged; ONE commit `ci(gate): … (TSK-044, M1/R2)`; report incl. action-version sources + shellcheck availability evidence + warnings disposition. README tree `.github` entry + FILE_STRUCTURE note + RELEASE-0.6.13 = **TDW stage**, NOT this commit.
+**TSK-045 (est. 8):** `agents/code-implementer.md` Input Data express block (artifacts ≡ T01_EXPRESS YAML:457-464: `product_backlog`, `user_stories`, `sprint_backlog`; «architecture documents absent by design»); `workflow.yaml:300-304` comment precision (comment lines ONLY; «15» recount stays true); **FOLDED (W8.3a):** `agents/comprehensive-test-engineer.md` Input express-absence note + Output express-variant (T_EXPRESS_DONE → PM); `agents/code-reviewer.md` Output express-variant note (T_EXPRESS_TEST → CTE only, reduced artifact set ≡ YAML). Additive prose; no flag/JSON-contract changes (check 15 neutral); smoke 26 unchanged; regen ×2 (agents hand-authored, zero generated diff); **DSL diff = comment lines ONLY** (proof in report); ONE commit `docs(agents): … (TSK-045, L1/R3 + analogues)`; report incl. both sweeps + fold/defer decisions.
+**Parallel join:** both complete before wave 4; file sets disjoint (`.github/` + `system-architecture.md` vs `agents/` + `workflow.yaml` comments) — no shared file.
+
+## W8.7 TSK-046 — atomic bump 0.6.12 → 0.6.13 (wave 4, LAST, est. 6, ONE commit)
+
+8 surfaces (≡ README Step 6; re-grep at execution — SET authoritative; formats binding):
+
+| # | Surface | Anchor | Current → Target |
+|---|---|---|---|
+| 1 | `workflow.yaml` | :2 | `version: "0.6.12"` → `"0.6.13"` (quoted; ONLY line touched) |
+| 2 | `gemini-extension.json` | :4 | `"version": "0.6.12"` → `"0.6.13"` |
+| 3 | `.claude-plugin/plugin.json` | :5 | same |
+| 4 | `.codex-plugin/plugin.json` | :4 | same |
+| 5 | `.cursor-plugin/plugin.json` | :5 | same |
+| 6 | `.hermes-plugin/plugin.yaml` | :2 | `version: 0.6.12` → `0.6.13` (UNQUOTED) |
+| 7 | `tests/qwen-compatibility-test.md` | :8 | `- **wf-orc version:** 0.6.12` → `0.6.13` |
+| 8 | `tests/claude-compatibility-test.md` | :8 | same needle |
+
+Expected diffstat **8 files +8/−8** (verify `git diff --numstat`). OUT: README illustrative sed examples (fenced), RELEASE pointers, plan wave records (append-only), `RELEASE-0.6.13.md` + README tree line (TDW), generated surfaces (no version embedded — verify, don't hand-edit), installed copies.
+**Acceptance (task AC1–6):** 0 stale `0.6.12` in the 8 files; smoke check 4 green + full 26/26; pytest parity; DSL diff = version line ONLY; historical empty diff; regen ×2 zero drift; GEMINI≡AGENTS; ONE separate commit `chore(release): bump version to 0.6.13 (TSK-046, Q1=A)`; NO push; tree clean; report → `implementation-report-TSK-046.md`. Bump ONLY after 042…045 committed + smoke green.
+
+## W8.8 Ordering, commits, regeneration
+
+1. **TSK-042** (tests + README claims + this plan append + ADR-010/011) → commit.
+2. **TSK-043** (tests + README claims, sequential) → commit.
+3. **TSK-044 ∥ TSK-045** (disjoint files; order within wave immaterial, both before 046) → 2 commits.
+4. **TSK-046** (8 version surfaces, LAST) → bump commit.
+5. **CR** (application review) → **test + perf** (parallel, BOTH complete before devops) → **devops T67** (ci.yml infrastructure review + W8-D1 runbook `.wf-orc/artifacts/infrastructure/deploy-0-6-13-w8-d1.md`, Steps A–E + authorization matrix + rollback + **CI-first-run verification**; mark W7-D1 runbook STALE) → **TDW T70** (`RELEASE-0.6.13.md` + README tree `.github` entry + FILE_STRUCTURE new-surface note + claims re-verification) → **PM Phase 7** (create TSK-047 DEFERRED deploy W8-D1; bulk-close 042…046; triage follow-ups — mark W4-CI/W4-FM/W4-FUZZ-core ABSORBED).
+After EVERY task: regen ×2 (second zero diff), `cmp GEMINI AGENTS`, smoke N/N exit 0, tree clean. Expected regenerated diff: **NONE** across the wave. NO push at any point. 5 implementation commits + 1 TDW docs commit.
+
+## W8.9 Wave-level acceptance criteria
+
+- 2/2 in-scope findings closed (M1 → 042+043+044; L1 → 045 + folded CR/CTE analogues); coverage ≡ backlog map. B1–B7 **7/7 adapted probes CAUGHT** on scratch; routing M1–M8 **8/8 CAUGHT** (no regression); healthy-control scratch exit 0.
+- Smoke **26/26**; pytest collection 26; claims synced (README:626 + enumeration + docstring; grep no stale live «20/23 checks» count claim; historical untouched).
+- DSL: `git diff b51fb8b..HEAD -- workflow.yaml` = comment lines (045) + version line (046) ONLY; 45 conditions / 10 counters / states / processes / flag_registry / header byte-unchanged (programmatic proof).
+- CI: `ci.yml` valid YAML, 5 gate steps, verified action versions, read-only permissions, no event interpolation; local dry-run green; shellcheck runner-side documented.
+- Historical surfaces empty diff; GEMINI≡AGENTS; regen ×2 zero drift; versions 0.6.13 ×8; bump diffstat exactly 8 files +8/−8.
+- 5 implementation commits + 1 TDW docs commit; NO push; installed untouched (Qwen 0.6.12 / Claude 0.6.9); no `.env`; no deletions; no sudo; tree clean.
+- W8-D1 runbook prepared (CI-first-run step); TSK-047 DEFERRED at Phase 7; deploy NOT executed.
+
+## W8.10 Risk notes
+
+1. **Scratch-safety (critical):** `git archive` copies lack gitignored surfaces → B2 `WORKING_PREFIXES`/placeholder exemptions + B1/B7 tracked-file-only reads prevent false FAILs. Each probe batch includes a healthy-control scratch run (exit 0) BEFORE mutation assertions — a guard that fails every scratch copy would make routing probes trivially «CAUGHT» and destroy the regression signal.
+2. **B2 allowlist discipline:** narrow (source,target) keys; the `.github/PULL_REQUEST_TEMPLATE.md` illustrative exception must NOT mask real `.github/workflows/ci.yml` links; if the illustrative target ever becomes real, the entry is stale-but-harmless (target resolves) — CI verifies.
+3. **B4 table-parse fragility:** loud FAIL on <5 rows / missing columns; TDW edits don't touch the manifest table; constant+cross-check catches table weakening.
+4. **B7 normalization:** variant forms differ legitimately across surfaces — collapse suffix variants, compare directories exactly; do NOT «fix» DSL values to satisfy the check (frozen); if extraction proves ambiguous, record + follow-up rather than weaken.
+5. **Runtime budget:** +6 checks are file reads / set ops (no extra generator runs beyond check 1) — ADR-006 <5s budget preserved; measure at implementation, perf stage re-verifies.
+6. **Claims ripple:** single live count carrier (README:626) + docstring + pytest parity; system-architecture addendum carries NO count; TDW re-verifies; historical «8/20 checks» records NOT actualized.
+7. **CI security posture:** read-only token, no secrets, no event interpolation, official pinned actions → standard minimal-risk gate; supply-chain/injection verification routed to CR + devops T67 (no Phase-1 security audit — W8.11); first real run deferred to authorized push (runbook step).
+8. **Scope-creep guards:** R4 (e2e/live-registry/token-budget), needle guards, installer fuzz, shellcheck local env, B7 checklist surface = follow-ups NOT wave-8 edits.
+9. **SPOF posture:** generator + workflow.yaml validity remain SPOFs (checks 1–3/6); wave STRENGTHENS the periphery (B6 disallowedTools — architecturally critical orchestration invariant — now enforced on ALL 12 agents). CI adds an external enforcement layer (new dependency: GitHub Actions availability — acceptable; gate additive, local smoke remains primary).
+10. **Version-line isolation:** TSK-046 touches `workflow.yaml:2` ONLY; the +8/−8 diffstat gate catches accidental extra edits.
+
+## W8.11 Phase 1 audit decision
+
+- `security_requirements_exist: false` — no auth/secrets/network/PII/input-handling/compliance surface in the wave's code. The CI workflow is a new automation surface BUT minimal-risk by binding design (D7/ADR-011: read-only permissions, no secrets, no `github.event.*` interpolation, official actions pinned to verified majors, PyYAML-only CVE-justified pin). Supply-chain/injection verification is routed to code-reviewer (application) + devops T67 (infrastructure review of ci.yml, task-bound) + CTE probes — proportionate; a Phase-1 security-auditor threat model for a ~30-line secret-free read-only gate adds no marginal protection. Audit §3.3 verified repo security clean; the wave introduces no new trust boundary beyond standard CI.
+- `ui_needed: false` — no user interface; CLI/docs/config/test surfaces only.
+- `data_design_needed: false` — no ETL, data model, schema or query work.
+- `deployment_only: false` — code implementation required (tests/CI/docs edits).
+
+**No specialized audits needed** (`no_specialized_audits_needed: true`) → proceed directly to code-implementer (T13) after this plan. Standard pipeline: CR → test+perf → devops → TDW → PM closure. Deploy (W8-D1 / TSK-047) remains DEFERRED — separate user authorization, post-workflow.

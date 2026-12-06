@@ -623,13 +623,14 @@ Verify that GEMINI.md and commands/wf-orc/*.md are synchronized with workflow.ya
 
 ### Automated Smoke Test
 
-Run the automated smoke test — 20 checks (generation idempotency, GEMINI/AGENTS sync,
+Run the automated smoke test — 23 checks (generation idempotency, GEMINI/AGENTS sync,
 command frontmatter, version agreement, diagnose presence + hyphen command-name guard,
 workflow structure, PM terminal contract, cross-surface counts, PM context scoping +
 priority, auditor/CTE-PA truth tables, AP routing, no-dead-end sweep, priority notes +
 flag registry, flag-contract linter, header-mirror sync, BA truth table, routing-model
 coverage completeness, CR-application forced-pass truth table, structural loop
-counter-guard linter):
+counter-guard linter, agent/skill frontmatter contract, manifest required-fields
+schema + README table cross-check, skill splitting guard):
 
 ```bash
 python3 tests/test_smoke.py

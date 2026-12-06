@@ -42,6 +42,19 @@ entry-revision-only rows + YAML documentation needles, and the check-18 terminal
 exemption (YAML type-derived; non-terminal overlap still fails). No new check —
 extends 12/13/18; transition conditions and the 45-count unchanged.
 
+TSK-042 (finding M1, fresh audit 2026-12-06, ADR-010) adds the structural
+surface guards closing mutation blind spots B3/B4/B5/B6: the agent/skill
+frontmatter contract (check 21 — B3+B6 merged: frontmatter at byte 0, name ≡
+file stem / skill directory, non-empty description, agents maxTurns numeric
+and disallowedTools ⊇ {Agent, agent, Task, task} on ALL 12 agents — the
+orchestration invariant that agents never launch agents), the manifest
+required-fields schema (check 22 — B4: documented contract constant
+MANIFEST_REQUIRED_FIELDS enforced TWO ways: non-empty values in all 5
+manifests + bidirectional cross-check against the README «Platform-Specific
+Manifest Fields» table, loud parse failure), and the skill splitting guard
+(check 23 — B5: every skills/*/SKILL.md ≤500 lines, SKILL_SPLITTING_STANDARD).
+Checks 21–23; routing core (checks 1–20) unchanged in behavior.
+
 Usage:
     python3 tests/test_smoke.py [--root PATH]
 
@@ -1939,6 +1952,197 @@ def check_counts(root):
 
 
 # ---------------------------------------------------------------------------
+# Check 21: agent/skill frontmatter contract (B3+B6 merged, TSK-042, ADR-010)
+# ---------------------------------------------------------------------------
+
+# Agent-launch block, both platforms (Qwen: Agent/agent; Claude: Task/task).
+# Core orchestration convention: the orchestrator owns all transitions;
+# agents never launch agents (B6 — architecturally critical invariant).
+AGENT_LAUNCH_BLOCK = {"Agent", "agent", "Task", "task"}
+
+
+def check_frontmatter_contract(root):
+    """B3+B6: name/description/maxTurns/disallowedTools on ALL agents + skills.
+
+    Dynamic glob — no hardcoded pass-lists. Complements check 3 (COMMAND
+    frontmatter only) and check 8 (counts only); neither covers these
+    invariants. Error messages name the violated invariant + file.
+    """
+    errors = []
+    agents = sorted((root / "agents").glob("*.md"))
+    skills = sorted((root / "skills").glob("*/SKILL.md"))
+    if not agents:
+        errors.append("no agent files found in agents/ (expected agents/*.md)")
+    if not skills:
+        errors.append("no skill files found in skills/ (expected skills/*/SKILL.md)")
+    targets = [(path, path.stem, True) for path in agents]
+    targets += [(path, path.parent.name, False) for path in skills]
+    for path, expected_name, is_agent in targets:
+        rel = str(path.relative_to(root))
+        text = path.read_text(encoding="utf-8")
+        match = FRONTMATTER_RE.match(text)
+        if not match:
+            errors.append(f"{rel}: frontmatter not at byte 0 (B3: /^---\\n/ required)")
+            continue
+        try:
+            data = yaml.safe_load(match.group(1))
+        except yaml.YAMLError as exc:
+            errors.append(f"{rel}: frontmatter is not valid YAML: {exc}")
+            continue
+        if not isinstance(data, dict):
+            errors.append(f"{rel}: frontmatter is not a YAML mapping (B3)")
+            continue
+        name = data.get("name")
+        if name != expected_name:
+            errors.append(
+                f"{rel}: name {name!r} != expected {expected_name!r} "
+                "(B3: name must equal the file stem / skill directory name)"
+            )
+        if not str(data.get("description") or "").strip():
+            errors.append(f"{rel}: frontmatter has no non-empty 'description' (B3)")
+        if is_agent:
+            max_turns = data.get("maxTurns")
+            if isinstance(max_turns, bool) or not isinstance(max_turns, (int, float)):
+                errors.append(f"{rel}: maxTurns {max_turns!r} is not numeric (B3)")
+            tools = data.get("disallowedTools")
+            if not isinstance(tools, list) or not AGENT_LAUNCH_BLOCK.issubset(tools):
+                errors.append(
+                    f"{rel}: disallowedTools must block agent launch on both platforms "
+                    f"— requires {sorted(AGENT_LAUNCH_BLOCK)}, got {tools!r} "
+                    "(B6: orchestrator owns all transitions; agents never launch agents)"
+                )
+    return errors
+
+
+# ---------------------------------------------------------------------------
+# Check 22: manifest required-fields schema (B4, TSK-042, ADR-010 D2)
+# ---------------------------------------------------------------------------
+
+# Documented distribution contract — source-cited, NOT a drift-prone duplicate:
+#   * README.md «Platform-Specific Manifest Fields» table, Required Fields
+#     column = the repo distribution contract; cross-checked dynamically
+#     against this constant below (two-way: catches manifest drift AND table
+#     drift / weakening).
+#   * Upstream platform minimums (subset rationale, cited not parsed — prose
+#     is fragile): docs/reference/QWEN-CODE-OFFICIAL-REQUIREMENTS.md
+#     (name + version) and CLAUDE-CODE-OFFICIAL-REQUIREMENTS.md (name).
+#     The repo contract is a superset: description everywhere, contextFileName
+#     for Gemini.
+# Version VALUE agreement stays check 4's job — this check asserts presence +
+# non-emptiness only (no duplication).
+MANIFEST_REQUIRED_FIELDS = {
+    "gemini-extension.json": {"name", "version", "description", "contextFileName"},
+    ".claude-plugin/plugin.json": {"name", "version", "description"},
+    ".codex-plugin/plugin.json": {"name", "version", "description"},
+    ".cursor-plugin/plugin.json": {"name", "version", "description"},
+    ".hermes-plugin/plugin.yaml": {"name", "version", "description"},
+}
+
+
+def _readme_manifest_required(root):
+    """Parse the README manifest table → ({manifest rel: required-field set}, error).
+
+    Rows are matched by the backticked manifest path in column 2 against
+    MANIFESTS (the Qwen «auto-generated» row is skipped naturally). Loud
+    failure if <5 manifest rows / expected columns absent — never a silent
+    pass (ADR-010 D2, W8.10 risk 3).
+    """
+    readme = read_text(root, "README.md")
+    rows = {}
+    for line in readme.splitlines():
+        stripped = line.strip()
+        if not stripped.startswith("|"):
+            continue
+        cells = [c.strip() for c in stripped.strip("|").split("|")]
+        if len(cells) < 2:
+            continue
+        manifest = cells[1].strip("`")
+        if manifest not in MANIFESTS:
+            continue  # header / separator / auto-generated (Qwen) rows
+        if len(cells) < 3:
+            return None, (f"README manifest table row for {manifest} "
+                          "has no Required Fields column")
+        fields = set(re.findall(r"`([^`]+)`", cells[2]))
+        if not fields:
+            return None, (f"README manifest table row for {manifest} "
+                          "lists no backticked required fields")
+        rows[manifest] = fields
+    if len(rows) < len(MANIFESTS):
+        missing = sorted(set(MANIFESTS) - set(rows))
+        return None, (f"README «Platform-Specific Manifest Fields» table has "
+                      f"{len(rows)}/{len(MANIFESTS)} manifest rows "
+                      f"(missing: {', '.join(missing)})")
+    return rows, None
+
+
+def check_manifest_required_fields(root):
+    """B4: every manifest carries its required fields (non-empty) + the
+    contract constant ≡ the README table required-sets (bidirectional)."""
+    errors = []
+    if set(MANIFEST_REQUIRED_FIELDS) != set(MANIFESTS):
+        errors.append("MANIFEST_REQUIRED_FIELDS keys != MANIFESTS keys "
+                      "(internal contract drift)")
+    table, parse_error = _readme_manifest_required(root)
+    if parse_error:
+        errors.append(f"B4 table cross-check: {parse_error}")
+    else:
+        for rel in sorted(MANIFESTS):
+            expected = MANIFEST_REQUIRED_FIELDS.get(rel, set())
+            got = table.get(rel, set())
+            if got != expected:
+                errors.append(
+                    f"B4 table cross-check: README required fields for {rel} "
+                    f"{sorted(got)} != contract {sorted(expected)} "
+                    "(weakened/drifted table or constant — both must agree)"
+                )
+    for rel, fmt in MANIFESTS.items():
+        path = root / rel
+        if not path.exists():
+            errors.append(f"missing manifest: {rel}")
+            continue
+        text = path.read_text(encoding="utf-8")
+        try:
+            data = yaml.safe_load(text) if fmt == "yaml" else json.loads(text)
+        except (yaml.YAMLError, ValueError) as exc:
+            errors.append(f"{rel}: manifest is not valid {fmt}: {exc}")
+            continue
+        if not isinstance(data, dict):
+            errors.append(f"{rel}: manifest is not a mapping")
+            continue
+        for field in sorted(MANIFEST_REQUIRED_FIELDS.get(rel, set())):
+            value = data.get(field)
+            if value is None or not str(value).strip():
+                errors.append(f"{rel}: required field {field!r} missing or empty (B4)")
+    return errors
+
+
+# ---------------------------------------------------------------------------
+# Check 23: skill splitting guard (B5, TSK-042, ADR-010)
+# ---------------------------------------------------------------------------
+
+# Hard limit from docs/reference/SKILL_SPLITTING_STANDARD.md (Target Sizes
+# table): SKILL.md core ≤500 lines; overflow moves to advanced.md/examples.md.
+SKILL_LINE_LIMIT = 500
+
+
+def check_skill_splitting(root):
+    """B5: every skills/*/SKILL.md ≤500 lines (computed line count)."""
+    errors = []
+    skills = sorted((root / "skills").glob("*/SKILL.md"))
+    if not skills:
+        return ["no skill files found in skills/ (expected skills/*/SKILL.md)"]
+    for path in skills:
+        n_lines = len(path.read_text(encoding="utf-8").splitlines())
+        if n_lines > SKILL_LINE_LIMIT:
+            errors.append(
+                f"{path.relative_to(root)}: {n_lines} lines > {SKILL_LINE_LIMIT} "
+                "(B5: SKILL_SPLITTING_STANDARD — split overflow into "
+                "advanced.md / examples.md)"
+            )
+    return errors
+
+
+# ---------------------------------------------------------------------------
 # Runner
 # ---------------------------------------------------------------------------
 
@@ -1967,6 +2171,11 @@ CHECKS = [
      check_cr_application_contract),
     ("structural loop counter-guard linter: increment_on + boundedness + dispatch (M1)",
      check_loop_counter_guards),
+    ("agent/skill frontmatter contract: name/description/maxTurns/disallowedTools (B3+B6)",
+     check_frontmatter_contract),
+    ("manifest required-fields schema + README table cross-check (B4)",
+     check_manifest_required_fields),
+    ("skill splitting: SKILL.md <= 500 lines (B5)", check_skill_splitting),
 ]
 
 
@@ -2073,6 +2282,18 @@ def test_cr_application_forced_pass():
 
 def test_loop_counter_guards():
     assert not check_loop_counter_guards(DEFAULT_ROOT)
+
+
+def test_frontmatter_contract():
+    assert not check_frontmatter_contract(DEFAULT_ROOT)
+
+
+def test_manifest_required_fields():
+    assert not check_manifest_required_fields(DEFAULT_ROOT)
+
+
+def test_skill_splitting():
+    assert not check_skill_splitting(DEFAULT_ROOT)
 
 
 if __name__ == "__main__":
