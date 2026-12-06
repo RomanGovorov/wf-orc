@@ -38,3 +38,12 @@ M5 deployment (push + refresh `~/.qwen/extensions/wf-orc`) — user decision B, 
 ## Risk posture
 
 Single points of failure: the generator (guarded by smoke check 1–3) and workflow.yaml validity (guarded by `validate_workflow` + smoke check 6). No new security, UI, or data surfaces → no Phase 1 audits (see implementation-plan §12).
+
+## Wave 8 addendum (2026-12-06, target v0.6.13) — regression-protection layer + CI gate
+
+Wave 8 (TSK-042…046, audit-15 M1+L1; plan: implementation-plan Wave 8 section) adds two architectural elements. The DSL, generator, and orchestration model are UNCHANGED (workflow.yaml edits are comment-only + version-line-only; 45 transitions / 10 counters byte-frozen). The v0.6.6 notes above are a historical record — byte-unchanged.
+
+1. **Surface-consistency guards (ADR-010):** `tests/test_smoke.py` extended with dynamic structural + surface guards closing the audit's 7 mutation blind-spot classes — agent/skill frontmatter contract (incl. the architecturally critical `disallowedTools` agent-launch block on all 12 agents), manifest required-fields schema cross-checked against the README platform table, skill splitting ≤500, fence-aware README live-version scan, code-block-aware cross-link linter with a narrow documented allowlist, and the three-surface artifact-path contract (`file_conventions` ≡ FILE_STRUCTURE ≡ agents' File Naming Notes). The live check-count claim remains single-carrier (README §Automated Smoke Test); this addendum deliberately states no count.
+2. **CI gate (ADR-011):** NEW `.github/workflows/ci.yml` — minimal push(main)/pull_request gate (requirements + smoke + `bash -n` + runner-side shellcheck), `permissions: contents: read`, no secrets, no event-payload interpolation. Local smoke remains the primary gate; CI is an additive external enforcement layer. First real run verifies on the next AUTHORIZED push (W8-D1 runbook, TSK-047 DEFERRED).
+
+Phase 1 audits: none needed (test/docs/CI-additive; rationale in implementation-plan W8.11). This addendum rides in the TSK-044 commit (the CI component materializes there).

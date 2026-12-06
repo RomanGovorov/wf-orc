@@ -1,0 +1,33 @@
+# Minimal CI gate — ADR-011 (TSK-044, audit-15 M1/R2; absorbs W4-CI).
+# Additive enforcement layer: local smoke (tests/test_smoke.py) stays primary.
+# Security: read-only token, no secrets, no event-payload interpolation in run
+# blocks, official pinned-major actions only (checkout v7 / setup-python v7 —
+# node24 majors verified 2026-12-06; node20 majors v4/v5 are dead on hosted runners).
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: Install requirements
+        run: pip install -r requirements.txt
+      - name: Smoke suite
+        run: python3 tests/test_smoke.py
+      - name: Installer syntax check
+        run: bash -n scripts/install_claude.sh scripts/uninstall_claude.sh
+      # shellcheck is preinstalled on ubuntu-latest (runner-images Ubuntu2404:
+      # shellcheck 0.9.0) — no install step; never installed on dev machines.
+      - name: Shellcheck installers
+        run: shellcheck scripts/install_claude.sh scripts/uninstall_claude.sh
