@@ -86,6 +86,7 @@ You have a limited number of turns (`maxTurns` in frontmatter). Manage them wise
 ## Output Data
 
 - **Application PASS** → `comprehensive-test-engineer` + `performance-analyst` (parallel): source_code, unit_tests, implementation_report, code_review_report, quality_metrics, improvement_recommendations, system_architecture_document, adrs
+- **Application PASS (express lane, T_EXPRESS_TEST)** → `comprehensive-test-engineer` ONLY (performance-analyst skipped): source_code, unit_tests, implementation_report, code_review_report — architecture documents absent by design (≡ workflow.yaml T_EXPRESS_TEST artifacts)
 - **Issues found** → `code-implementer`: code_review_report, quality_metrics, improvement_recommendations
 - **Incoming via auditor verification pass** → `comprehensive-test-engineer` + `performance-analyst`: Focused verification — do NOT re-audit domain aspects
 - **Infrastructure PASS** → `devops-infrastructure-engineer`

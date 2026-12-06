@@ -297,11 +297,14 @@ agents:
   description: ETL, SQL, data pipelines
 # `state` field on code-implementer transitions: Maps to code-implementer's states[].id.
 # Used by the orchestrator to inform code-implementer which outgoing transitions are valid.
-# 15 transitions carry this field — the 9 transitions INTO code-implementer (T13, T43,
-# T43_TEST, T43_PERF, T51_3, T52_3, T_SEC_VERIFY, T_UI_VERIFY, T_DATA_VERIFY) plus its
-# 6 outgoing transitions (T34, T_CODE_TO_SEC/UI/DATA/TEST/PERF). Note: T34 is shared
+# 15 transitions carry this field — the 9 state-carrying transitions INTO code-implementer
+# (T13, T43, T43_TEST, T43_PERF, T51_3, T52_3, T_SEC_VERIFY, T_UI_VERIFY, T_DATA_VERIFY)
+# plus its 6 outgoing transitions (T34, T_CODE_TO_SEC/UI/DATA/TEST/PERF). Note: T34 is shared
 # between the `implementing` and `fixing_review` states (state_machine_semantics: descriptive);
 # the orchestrator selects T34 based on result flags, not state equivalence.
+# T01_EXPRESS (express entry, the 10th incoming transition) is intentionally outside the
+# states model — it carries no `state` field; state_machine_semantics: descriptive allows
+# routing regardless.
 - id: code-implementer
   name: code-implementer
   max_iterations: null

@@ -80,6 +80,9 @@ You have a limited number of turns (`maxTurns` in frontmatter). Manage them wise
 - `system_architecture_document`, `adrs`, `implementation_plan`, `component_specifications`, `data_flow_diagram`
 - Plus aggregated security/UI/data artifacts from Phase 1 audits
 
+**From `project-manager`** (express lane):
+- `product_backlog`, `user_stories`, `sprint_backlog` — architecture documents absent by design (T01_EXPRESS skips architecture-planner and Phase 1 audits; see workflow.yaml `processes.express_lane`)
+
 **From `security-auditor`** (security fixes):
 - `threat_model`, `security_requirements`, `security_checklist`, `security_findings_report`
 

@@ -80,10 +80,13 @@ You have a limited number of turns (`maxTurns` in frontmatter). Manage them wise
 - `source_code`, `unit_tests`, `implementation_report`, `code_review_report`, `quality_metrics`, `improvement_recommendations`, `system_architecture_document`, `adrs`
 - Additional: Requirements, Quality requirements
 
+**Express lane (T_EXPRESS_TEST):** the input set is reduced to `source_code`, `unit_tests`, `implementation_report`, `code_review_report` — `system_architecture_document` and `adrs` are absent by design (express skips architecture-planner and Phase 1 audits; see workflow.yaml `processes.express_lane`).
+
 ## Output Data
 
 - **On PASS** → `devops-infrastructure-engineer`: `testing_report`, `coverage_metrics`, `tested_application`
 - **On FAIL** → `code-implementer`: `testing_report`, `bug_reports`
+- **Express lane on PASS (T_EXPRESS_DONE)** → `project-manager` (skips devops-infrastructure-engineer and tech-docs-writer): `testing_report`, `coverage_metrics`, `tested_application`
 
 ## Core Responsibilities
 
