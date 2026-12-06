@@ -55,6 +55,23 @@ Manifest Fields» table, loud parse failure), and the skill splitting guard
 (check 23 — B5: every skills/*/SKILL.md ≤500 lines, SKILL_SPLITTING_STANDARD).
 Checks 21–23; routing core (checks 1–20) unchanged in behavior.
 
+TSK-043 (finding M1, fresh audit 2026-12-06, ADR-010) adds the surface-
+consistency guards closing mutation blind spots B1/B2/B7: the README live-
+version scan (check 24 — B1: semver in live prose OUTSIDE fences, GENERATED
+sections, markdown link targets, backtick spans and RELEASE-X.Y.Z pointers
+must equal workflow.yaml's version; current live mentions = 0 → vacuous pass),
+the code-block-aware cross-link linter (check 25 — B2: markdown links +
+backtick paths on tracked live surfaces resolve file-relative OR repo-root;
+WORKING_PREFIXES + a narrow commented (source,target) allowlist exempt the
+gitignored working surfaces and the 2 audit-verified legitimate exceptions),
+and the artifact-path contract (check 26 — B7: the 6 working-artifact families
+agree on directory + stem across workflow.yaml file_conventions,
+docs/reference/FILE_STRUCTURE.md and the owner agent's File Naming Notes;
+dynamic 3-surface extraction, symmetric, directories compared exactly; the
+tests/*.md checklist 4th surface is DEFERRED). Checks 24–26; routing core
+(checks 1–20) and structural guards (21–23) unchanged in behavior. Live count
+26 (20 → 23 at TSK-042 → 26 at TSK-043).
+
 Usage:
     python3 tests/test_smoke.py [--root PATH]
 
@@ -2143,6 +2160,256 @@ def check_skill_splitting(root):
 
 
 # ---------------------------------------------------------------------------
+# Shared surface-scanning helpers (TSK-043, ADR-010 D3/D4)
+# ---------------------------------------------------------------------------
+
+def _strip_fences(text):
+    """Remove fenced code blocks (```...```, DOTALL) — illustrative content."""
+    return re.sub(r"```.*?```", "", text, flags=re.DOTALL)
+
+
+def _strip_generated(text):
+    """Remove GENERATED marker sections (template-driven, not live prose)."""
+    return re.sub(r"<!-- BEGIN GENERATED:.*?<!-- END GENERATED:[^>]+-->",
+                  "", text, flags=re.DOTALL)
+
+
+# ---------------------------------------------------------------------------
+# Check 24: README live-version scan (B1, TSK-043, ADR-010 D3)
+# ---------------------------------------------------------------------------
+
+# Generic semver — NOT a hardcoded 0.6 prefix (D3). Live-prose mentions must
+# equal the workflow.yaml version; fenced / GENERATED / link-target / backtick
+# / RELEASE-pointer content is intentionally historical or illustrative.
+_SEMVER_RE = re.compile(r"\b\d+\.\d+\.\d+\b")
+
+
+def check_readme_live_version(root):
+    """B1: README semver mentions OUTSIDE fences, GENERATED sections, markdown
+    link targets, backtick code spans and RELEASE-X.Y.Z filename tokens must
+    equal workflow.yaml's version. Current live mentions = 0 → vacuous pass; an
+    injected outside-fence mention (e.g. «Current version: 0.6.11») FAILS.
+    Fence content + RELEASE pointers are NOT «fixed» — they are historical.
+    Guarding RELEASE-pointer target existence is B2's job, not B1's.
+    """
+    errors = []
+    version = str(load_workflow(root).get("version") or "")
+    live = _strip_fences(read_text(root, "README.md"))
+    live = _strip_generated(live)
+    live = re.sub(r"\]\([^)]*\)", "]", live)          # drop markdown link targets
+    live = re.sub(r"`[^`]*`", "", live)                # drop backtick code spans
+    live = re.sub(r"RELEASE-\d+\.\d+\.\d+", "", live)  # drop RELEASE filename tokens
+    bad = [m for m in _SEMVER_RE.findall(live) if m != version]
+    if bad:
+        errors.append(
+            f"README live version drift: {bad} != workflow.yaml version {version!r} "
+            "(B1: live-prose semver must match; fenced/GENERATED/link-target/"
+            "backtick/RELEASE-pointer content excluded)"
+        )
+    return errors
+
+
+# ---------------------------------------------------------------------------
+# Check 25: code-block-aware cross-link linter (B2, TSK-043, ADR-010 D4)
+# ---------------------------------------------------------------------------
+
+# Gitignored project-workflow surfaces — absent by design from the extension
+# repo AND from `git archive` scratch copies; resolving them would false-FAIL
+# every scratch run. Documented exemption, NOT a silent broad skip.
+WORKING_PREFIXES = (
+    ".wf-orc/", "tasks/", "test/", "docs/context/", "docs/requirements/",
+    "docs/security/", "docs/ui-ux/", "docs/data/", "docs/testing/",
+    "docs/performance/", "docs/infrastructure/", "docs/guides/",
+)
+
+# Narrow, auditable allowlist keyed by (source file, EXACT target) — the 2
+# audit-verified legitimate exceptions (fresh-audit-15 §2.4, double-verified).
+# NO broad `.github/*` skip: TSK-044 adds a real `.github/workflows/ci.yml`; a
+# broken link to it MUST still fail (only the exact illustrative target is
+# exempt). Any new exception requires a narrow entry + rationale in the report.
+LINK_ALLOWLIST = {
+    # External official Qwen docs (cited as sources, not repo files). Siblings
+    # sub-agents.md / skills.md have no '/' → naturally out of backtick scope.
+    ("docs/reference/QWEN-CODE-OFFICIAL-REQUIREMENTS.md", "extension/introduction.md"),
+    ("docs/reference/QWEN-CODE-OFFICIAL-REQUIREMENTS.md",
+     "extension/getting-started-extensions.md"),
+    # Illustrative target-project PR-template path (not a wf-orc repo file).
+    ("skills/git-workflow-patterns/SKILL.md", ".github/PULL_REQUEST_TEMPLATE.md"),
+}
+
+_MD_LINK_RE = re.compile(r"\[[^\]]*\]\(([^)\s]+)\)")
+_BT_PATH_RE = re.compile(
+    r"`([A-Za-z0-9_.~/-]+/[A-Za-z0-9_./-]+\.(?:md|py|sh|yaml|yml|json|tmpl))`")
+_PLACEHOLDER_CHARS = "<>{}*$"
+
+
+def _live_link_surfaces(root):
+    """Tracked live surfaces for B2 (D4 scope). Excludes docs/architecture/
+    (historical wave records cite nonexistent paths by design), RELEASE-*.md
+    (historical) and gitignored working surfaces."""
+    surfaces = []
+    for rel in ("README.md", "GEMINI.md", "AGENTS.md"):
+        path = root / rel
+        if path.exists():
+            surfaces.append(path)
+    surfaces += sorted((root / "agents").glob("*.md"))
+    surfaces += sorted((root / "skills").rglob("*.md"))
+    surfaces += sorted((root / "commands").rglob("*.md"))
+    surfaces += sorted((root / "templates").rglob("*.md"))
+    surfaces += sorted((root / "templates").rglob("*.tmpl"))
+    for path in sorted((root / "docs" / "reference").glob("*.md")):
+        if not path.name.startswith("RELEASE-"):
+            surfaces.append(path)
+    return surfaces
+
+
+def check_cross_links(root):
+    """B2: markdown links + backtick paths (with '/', extension whitelist) on
+    live surfaces resolve file-relative OR repo-root. Fences stripped; external
+    URLs/anchors, placeholder metacharacters, absolute/~/ paths and
+    WORKING_PREFIXES exempt; narrow (source,target) allowlist for the 2
+    audit-verified exceptions. A broken link outside the allowlist FAILS."""
+    errors = []
+    surfaces = _live_link_surfaces(root)
+    if not surfaces:
+        return ["no live surfaces found for cross-link linter (B2)"]
+    for path in surfaces:
+        rel = str(path.relative_to(root))
+        text = _strip_fences(path.read_text(encoding="utf-8"))
+        for match in _MD_LINK_RE.finditer(text):
+            target = match.group(1)
+            if target.startswith(("http://", "https://", "mailto:", "#")):
+                continue
+            target = target.split("#")[0]
+            if not target:
+                continue
+            if any(c in target for c in _PLACEHOLDER_CHARS):
+                continue
+            if target.startswith(("/", "~")):
+                continue
+            if target.startswith(WORKING_PREFIXES):
+                continue
+            if (path.parent / target).exists() or (root / target).exists():
+                continue
+            if (rel, target) in LINK_ALLOWLIST:
+                continue
+            errors.append(f"{rel}: broken markdown link target {target!r} (B2)")
+        for match in _BT_PATH_RE.finditer(text):
+            target = match.group(1)
+            if target.startswith(("http", "~/", "/")):
+                continue
+            if any(c in target for c in _PLACEHOLDER_CHARS):
+                continue
+            if target.startswith(WORKING_PREFIXES):
+                continue
+            if (path.parent / target).exists() or (root / target).exists():
+                continue
+            if (rel, target) in LINK_ALLOWLIST:
+                continue
+            errors.append(f"{rel}: broken backtick path {target!r} (B2)")
+    return errors
+
+
+# ---------------------------------------------------------------------------
+# Check 26: artifact-path contract (B7, TSK-043, ADR-010 D5)
+# ---------------------------------------------------------------------------
+
+# Documented contract scope (ADR-007 documented-model-literal precedent): the
+# 6 working-artifact families verified by fresh-audit-15 §2.3. The family STEM
+# is the constant; directories are extracted DYNAMICALLY from each surface and
+# compared exactly (3-way symmetric). The 4th surface (tests/*.md checklists)
+# is DEFERRED (illustrative references only — W4-FUZZ residual follow-up).
+ARTIFACT_FAMILY_STEMS = {
+    "review",                 # reviews/review-<TSK-ID>       (code-reviewer)
+    "implementation-report",  # implementation/…              (code-implementer)
+    "test-report",            # testing/test-report           (comprehensive-test-engineer)
+    "diagnostic",             # diagnostics/diagnostic-…      (code-reviewer)
+    "doc-review-state",       # context/doc-review-state      (project-manager)
+    "workflow-complete",      # workflow/workflow-complete…   (project-manager)
+}
+
+# Full path token: >=1 directory segment + a filename ending in .md. Captures
+# drifted directories (e.g. docs/reviews/…), NOT only .wf-orc-prefixed ones.
+_ARTIFACT_PATH_RE = re.compile(r"(?:[A-Za-z0-9_.*<>-]+/)+[A-Za-z0-9_.*<>-]*\.md")
+
+
+def _normalize_artifact_stem(filename):
+    """Collapse variant forms to the family stem: strip .md, glob (*), and
+    placeholder suffixes (-<TSK-ID>, <TSK-ID-or-slug>-<date>, …)."""
+    name = filename[:-3] if filename.endswith(".md") else filename
+    name = name.replace("*", "")
+    name = re.sub(r"-?<[^>]*>", "", name)
+    return name.rstrip("-")
+
+
+def _extract_artifact_dirs(text):
+    """Map family stem -> set of directories found in its path tokens."""
+    found = {}
+    for token in _ARTIFACT_PATH_RE.findall(text):
+        directory, filename = token.rsplit("/", 1)
+        stem = _normalize_artifact_stem(filename)
+        if stem in ARTIFACT_FAMILY_STEMS:
+            found.setdefault(stem, set()).add(directory)
+    return found
+
+
+def check_artifact_path_contract(root):
+    """B7: each artifact family's directory must agree EXACTLY across
+    workflow.yaml file_conventions (owner = the entry containing the path),
+    docs/reference/FILE_STRUCTURE.md, and the owner agent's File Naming Notes.
+    Symmetric: absent/drifted on ANY surface FAILS naming surface + path.
+    DSL byte-frozen — this check NEVER edits file_conventions to pass."""
+    errors = []
+    workflow = load_workflow(root)
+    conventions = workflow.get("file_conventions") or {}
+    responsibilities = conventions.get("agent_file_responsibilities") or []
+    yaml_dirs = {}
+    owners = {}
+    for entry in responsibilities:
+        if not isinstance(entry, dict):
+            continue
+        agent = entry.get("agent")
+        for key in ("creates", "reads"):
+            for item in entry.get(key) or []:
+                if not isinstance(item, str):
+                    continue
+                for stem, dirs in _extract_artifact_dirs(item).items():
+                    yaml_dirs.setdefault(stem, set()).update(dirs)
+                    owners.setdefault(stem, set()).add(agent)
+    fs_dirs = _extract_artifact_dirs(
+        _strip_fences(read_text(root, "docs/reference/FILE_STRUCTURE.md")))
+    for stem in sorted(ARTIFACT_FAMILY_STEMS):
+        y_dirs = yaml_dirs.get(stem, set())
+        f_dirs = fs_dirs.get(stem, set())
+        stem_owners = owners.get(stem, set())
+        a_dirs = set()
+        for owner in sorted(stem_owners):
+            agent_path = root / "agents" / f"{owner}.md"
+            if agent_path.exists():
+                a_dirs |= _extract_artifact_dirs(
+                    agent_path.read_text(encoding="utf-8")).get(stem, set())
+        if not y_dirs:
+            errors.append(
+                f"B7 family {stem!r}: absent from workflow.yaml "
+                "file_conventions.agent_file_responsibilities (no owner/path)")
+            continue
+        if not f_dirs:
+            errors.append(
+                f"B7 family {stem!r}: absent from docs/reference/FILE_STRUCTURE.md")
+        if not a_dirs:
+            errors.append(
+                f"B7 family {stem!r}: absent from owner agent(s) "
+                f"{sorted(stem_owners)} File Naming Notes")
+        if not (y_dirs == f_dirs == a_dirs):
+            errors.append(
+                f"B7 family {stem!r} directory drift: "
+                f"workflow.yaml={sorted(y_dirs)} "
+                f"FILE_STRUCTURE.md={sorted(f_dirs)} "
+                f"agents={sorted(a_dirs)} (must agree exactly)")
+    return errors
+
+
+# ---------------------------------------------------------------------------
 # Runner
 # ---------------------------------------------------------------------------
 
@@ -2176,6 +2443,12 @@ CHECKS = [
     ("manifest required-fields schema + README table cross-check (B4)",
      check_manifest_required_fields),
     ("skill splitting: SKILL.md <= 500 lines (B5)", check_skill_splitting),
+    ("README live-version scan: fence/GENERATED/link/backtick/RELEASE-aware (B1)",
+     check_readme_live_version),
+    ("cross-link linter: code-block-aware, allowlist + WORKING_PREFIXES (B2)",
+     check_cross_links),
+    ("artifact-path contract: file_conventions == FILE_STRUCTURE == agents (B7)",
+     check_artifact_path_contract),
 ]
 
 
@@ -2294,6 +2567,18 @@ def test_manifest_required_fields():
 
 def test_skill_splitting():
     assert not check_skill_splitting(DEFAULT_ROOT)
+
+
+def test_readme_live_version():
+    assert not check_readme_live_version(DEFAULT_ROOT)
+
+
+def test_cross_links():
+    assert not check_cross_links(DEFAULT_ROOT)
+
+
+def test_artifact_path_contract():
+    assert not check_artifact_path_contract(DEFAULT_ROOT)
 
 
 if __name__ == "__main__":
