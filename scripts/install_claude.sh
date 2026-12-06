@@ -36,6 +36,9 @@ sed_inplace() {
 # Transform Qwen/Gemini args placeholder to Claude Code format
 transform_args_placeholder() {
     local file="$1"
+    # SC2016: single quotes are INTENTIONAL — sed must write the literal "$ARGUMENTS"
+    # (Claude Code expands the placeholder at runtime; double quotes would expand it to empty in bash).
+    # shellcheck disable=SC2016
     sed_inplace 's/{{args}}/$ARGUMENTS/g' "$file"
 }
 
